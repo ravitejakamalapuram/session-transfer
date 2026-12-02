@@ -3,6 +3,11 @@
 import { test, expect } from './fixtures';
 import { startSignal } from './signal-server';
 
+// WebRTC here reaches a public STUN server, so CI runner networking can stall ICE once in a while
+// (main failed this way on 2026-11-10 and passed 3/3 locally on the same commit). One retry keeps
+// that noise from blocking releases; a real break still fails both attempts.
+test.describe.configure({ retries: 1 });
+
 test('live transfer moves the session; the server never sees the secret or the package', async ({ h, b }) => {
   const signal = await startSignal();
   try {
