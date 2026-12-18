@@ -25,7 +25,8 @@ All paths are `/room/:roomId/offer` or `/room/:roomId/answer`, where `roomId` ma
 
 Other responses: 400 for a bad `roomId` or an empty body, 404 for any other path, 405 for other
 methods, 413 for a body over 16 KB, 415 unless the body is `text/plain` or `application/json`,
-and 429 (with `Retry-After`) after 30 writes from one IP in 10 minutes. Reads are not rate limited.
+and 429 (with `Retry-After`) after 30 writes or 2000 reads from one IP in 10 minutes (reads have their own counter, sized for the client's
+1.5 s polling).
 CORS headers are sent only for `chrome-extension://<32-letter id>` origins, which are reflected.
 
 ## Tests

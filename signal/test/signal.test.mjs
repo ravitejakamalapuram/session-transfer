@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  handleFetch, parseRoute, corsHeaders, RoomCore, RateCore,
+  handleFetch, parseRoute, corsHeaders, RoomCore, RateCore, READ_RATE_LIMIT,
   MAX_BODY_BYTES, ROOM_TTL_MS, RATE_LIMIT, RATE_WINDOW_MS,
 } from '../src/logic.js';
 
@@ -131,7 +131,7 @@ test('rate limit: 30 writes per IP per 10 minutes, then 429', async () => {
   assert.equal(env.ROOMS.objects.has(ids[RATE_LIMIT]), false);
 
   assert.equal((await call('PUT', `/room/${ids[RATE_LIMIT]}/offer`, { body: 'o', ip: '192.0.2.2' })).status, 201);
-  assert.equal((await call('GET', `/room/${ids[0]}/offer`)).status, 200, 'reads are not limited');
+  assert.equal((await call('GET', `/room/${ids[0]}/offer`)).status, 200, 'reads have their own budget');
 
   clock.t += RATE_WINDOW_MS;
   assert.equal((await call('PUT', '/room/zzzzzz/offer', { body: 'o' })).status, 201);
@@ -160,4 +160,19 @@ test('other methods get 405', async () => {
   const { call } = setup();
   assert.equal((await call('POST', `/room/${ROOM}/offer`, { body: 'x' })).status, 405);
   assert.equal((await call('DELETE', `/room/${ROOM}/offer`)).status, 405);
+});
+
+test('rate limit: reads per IP are capped separately, then 429', async () => {
+  const { call, clock, env } = setup();
+  for (let i = 0; i < READ_RATE_LIMIT; i++) {
+    assert.equal((await call('GET', '/room/abcdef/answer')).status, 404);
+  }
+  const blocked = await call('GET', '/room/abcdef/answer');
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get('Retry-After'), String(RATE_WINDOW_MS / 1000));
+  assert.equal((await call('GET', '/room/abcdef/answer', { ip: '192.0.2.2' })).status, 404, 'other IPs unaffected');
+  assert.equal((await call('PUT', '/room/abcdef/offer', { body: 'o' })).status, 201, 'writes keep their own budget');
+  clock.t += RATE_WINDOW_MS;
+  assert.equal((await call('GET', '/room/abcdef/answer')).status, 404, 'a new window allows reads again');
+  assert.ok(env.RATE_LIMITER.objects.has('read:192.0.2.1'));
 });
