@@ -48,7 +48,8 @@ Unit tests are not discovered by glob: a new `*.test.ts(x)` file must be added t
   (the service worker has no WebRTC, and the popup closes on blur). `core/live.ts` frames the package
   over the data channel; `core/signal-client.ts` swaps SDP through `signal/`. `SIGNAL_URL` defaults to the
   deployed Worker and `VITE_SIGNAL_URL` overrides it at build time. An empty `VITE_SIGNAL_URL` falls back to
-  the default; to hide the feature, empty the default in `signal-client.ts`.
+  the default. To hide the feature, leave `VITE_SIGNAL_URL` empty or unset and empty the default in
+  `signal-client.ts`; a nonempty override keeps the feature visible.
 - `manifest.config.ts` (crxjs) generates the manifest; the version comes from `extension/package.json`.
   Each permission is justified in a comment there, and CSP forbids eval and remote code.
 
