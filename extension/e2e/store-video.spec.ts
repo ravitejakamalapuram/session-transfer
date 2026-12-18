@@ -136,6 +136,12 @@ async function cards(p: Page) {
   await p.setViewportSize({ width: 1920, height: 1080 });
   await p.setContent(html(`<h1>Signed in on one computer.<br>Need it on <em>another</em>?</h1><p>Same staging login in a second browser, profile or machine, without the password and MFA again.</p>`));
   await p.screenshot({ path: path.join(OUT, 'title.png') });
+  // Caption for an optional hook clip (scripts/store-video.mjs): transparent, text over a dark band at the bottom.
+  await p.setContent(`<!doctype html><meta charset="utf-8"><style>html,body{margin:0;width:1920px;height:1080px;background:transparent}
+    div{position:absolute;left:0;right:0;bottom:0;padding:160px 110px 90px;background:linear-gradient(transparent,rgba(8,11,17,.92) 55%)}
+    h1{font:800 66px/1.15 ui-monospace,"Liberation Mono",monospace;margin:0;letter-spacing:-1px;color:#f3f4f6}h1 em{font-style:normal;color:#10b981}
+  </style><div><h1>Signed in on one computer.<br>Need it on <em>another</em>?</h1></div>`);
+  await p.screenshot({ path: path.join(OUT, 'hook-text.png'), omitBackground: true });
   await p.setContent(html(`<img src="data:image/png;base64,${ICON}"><h1>Session <em>Transfer</em></h1><p>Encrypted by default · Stays on your device · No account<br>Also exports a Playwright storageState</p><p style="color:#10b981">Free on the Chrome Web Store</p>`));
   await p.waitForFunction(() => [...document.images].every((i) => i.complete));
   await p.screenshot({ path: path.join(OUT, 'end.png') });

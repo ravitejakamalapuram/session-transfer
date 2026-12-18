@@ -25,24 +25,34 @@ function list(name, frames) {
 }
 
 // Optional narration: test-results/store-video/voiceover.wav, laid over the whole video from 0 s.
+// Optional hook: test-results/store-video/hook.mp4 (for example an AI clip); seconds HOOK_START.. replace the title card.
 const VO = path.join(DIR, 'voiceover.wav');
-const audio = fs.existsSync(VO) ? ['-i', VO] : [];
-const audioMap = audio.length ? ['-map', '4:a', '-c:a', 'aac', '-b:a', '160k', '-shortest'] : [];
+const HOOK = path.join(DIR, 'hook.mp4');
+const HOOK_START = process.env.HOOK_START ?? '3';
+const useHook = fs.existsSync(HOOK);
 
 /** layout: 'wide' = 1920x1080, halves side by side; 'tall' = 1080x1920, halves stacked (LinkedIn, Shorts). */
 function encode(out, layout) {
+  const hook = useHook && layout === 'wide'; // a 16:9 clip letterboxed in 9:16 is too small to read; tall keeps the title card
   const [w, h] = layout === 'wide' ? [1920, 1080] : [1080, 1920];
   const fit = `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:color=0x080b11,setsar=1,fps=30,format=yuv420p`;
   const join = layout === 'wide' ? 'hstack=shortest=1' : 'vstack=shortest=1';
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error',
-    '-loop', '1', '-t', String(CARD), '-i', path.join(DIR, 'title.png'),
+  const inputs = [
+    ...(hook ? ['-ss', HOOK_START, '-t', String(CARD), '-i', HOOK] : ['-loop', '1', '-t', String(CARD), '-i', path.join(DIR, 'title.png')]),
     '-f', 'concat', '-safe', '0', '-i', list('a', a),
     '-f', 'concat', '-safe', '0', '-i', list('b', b),
     '-loop', '1', '-t', String(CARD), '-i', path.join(DIR, 'end.png'),
-    ...audio,
+    ...(hook ? ['-i', path.join(DIR, 'hook-text.png')] : []),
+    ...(fs.existsSync(VO) ? ['-i', VO] : []),
+  ];
+  const audioIdx = fs.existsSync(VO) ? (hook ? 5 : 4) : -1;
+  // The hook keeps its whole 16:9 frame (and any AI-content mark on it), with its caption at the bottom.
+  const first = !hook ? `[0]${fit}[t]` : `[0]scale=1920:1080,setsar=1[hv];[hv][4]overlay=0:H-h,${fit}[t]`;
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...inputs,
     '-filter_complex',
-    `[0]${fit}[t];[1]fps=30,scale=960:1080,setsar=1[l];[2]fps=30,scale=960:1080,setsar=1[r];[l][r]${join},${fit}[m];[3]${fit}[e];[t][m][e]concat=n=3:v=1[out]`,
-    '-map', '[out]', ...audioMap, '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-movflags', '+faststart', out], { stdio: 'inherit' });
+    `${first};[1]fps=30,scale=960:1080,setsar=1[l];[2]fps=30,scale=960:1080,setsar=1[r];[l][r]${join},${fit}[m];[3]${fit}[e];[t][m][e]concat=n=3:v=1[out]`,
+    '-map', '[out]', ...(audioIdx >= 0 ? ['-map', `${audioIdx}:a`, '-c:a', 'aac', '-b:a', '160k', '-shortest'] : []),
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-movflags', '+faststart', out], { stdio: 'inherit' });
   console.log(`wrote ${out}`);
 }
 encode(OUT, 'wide');
