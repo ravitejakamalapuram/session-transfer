@@ -4,8 +4,10 @@
 app: session-transfer
 test: cd extension && npm ci && npm test
 # Playwright acceptance tests: run after each chrome build in PR checks and again in the release,
-# before packaging. The suite builds extension/dist itself (EXTENSION_DIR is not needed).
-e2e: cd extension && npx playwright install --with-deps chromium && npm run test:e2e
+# before packaging. The suite builds extension/dist itself (EXTENSION_DIR is not needed), pointed at a
+# local signalling server, and Package zips extension/dist next, so rebuild the store bundle afterwards
+# and fail if the local URL is still in it (v1.2.6 shipped with it).
+e2e: cd extension && npx playwright install --with-deps chromium && npm run test:e2e && npm run build && ! grep -rq '127.0.0.1:8787' dist
 e2e_in_release: true
 targets:
   - type: chrome

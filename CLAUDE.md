@@ -63,6 +63,8 @@ TLS-bound state cannot be moved, and the UI must say so. See `extension/docs/thr
 
 - CI and releases are reusable workflows from `ravitejakamalapuram/release-platform@v2`, configured by
   `release.yaml` (test, e2e, build, Chrome target). Merging to `main` auto-publishes to the Chrome Web Store.
+  The release runs e2e after the build and zips `extension/dist` as left behind, so the e2e command must
+  rebuild the store bundle last (`test:e2e` builds with the local `VITE_SIGNAL_URL`).
 - Store listing copy lives in `chrome-store/store.config.json`, `extension/store-listing.md`,
   `CHROMEWEBSTORE.md` and `edge-store/`. `PRIVACY.md` is the source of the public privacy policy.
 - Never commit locally rendered store screenshots: CI compares them and renderer differences fail it.
