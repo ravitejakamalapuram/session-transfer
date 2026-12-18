@@ -1,6 +1,6 @@
 // Records the store demo video from the real popup, sender and receiver side by side:
 //   npm run build && STORE_VIDEO=1 npx playwright test e2e/store-video.spec.ts && node scripts/store-video.mjs
-// Skipped in normal runs. Frames go to test-results/store-video/, the MP4 too (promo-video.mp4).
+// Skipped in normal runs. Frames go to video-out/store-video/, the MP4 too (promo-video.mp4).
 // Upload the MP4 to YouTube (Unlisted); never commit it.
 // The popups and the site thumbnails are the real extension and the real (fixture) site; only captions, labels,
 // the title and end cards and a pointer are drawn here.
@@ -11,7 +11,8 @@ import { test, expect, Harness } from './fixtures';
 
 test.skip(!process.env.STORE_VIDEO, 'set STORE_VIDEO=1 to record the store demo video');
 
-const OUT = path.resolve(import.meta.dirname, '../test-results/store-video');
+// Each test writes to its own folder; scripts/store-video.mjs takes the folder name as its argument.
+let OUT = path.resolve(import.meta.dirname, '../video-out/store-video');
 const ICON = fs.readFileSync(path.resolve(import.meta.dirname, '../icons/icon128.png')).toString('base64');
 const SITE = 'https://staging.example.com';
 const W = 960, H = 1080; // one half of the 1920x1080 frame
@@ -125,8 +126,11 @@ async function record(p: Page, name: string) {
   return async () => { await cdp.send('Page.stopScreencast').catch(() => {}); return frames; };
 }
 
+const TITLE = `<h1>Signed in on one computer.<br>Need it on <em>another</em>?</h1><p>Same staging login in a second browser, profile or machine, without the password and MFA again.</p>`;
+const END = `<img src="data:image/png;base64,${ICON}"><h1>Session <em>Transfer</em></h1><p>Encrypted by default · Stays on your device · No account<br>Also exports a Playwright storageState</p><p style="color:#10b981">Free on the Chrome Web Store</p>`;
+
 /** Full-frame title and end cards, rendered once as PNGs. */
-async function cards(p: Page) {
+async function cards(p: Page, title = TITLE, end = END) {
   const html = (body: string) => `<!doctype html><meta charset="utf-8"><style>
     body{margin:0;width:1920px;height:1080px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;text-align:center;
       background:radial-gradient(1300px 620px at 80% -5%,rgba(16,185,129,.14),transparent 60%),#080b11;color:#f3f4f6}
@@ -134,7 +138,7 @@ async function cards(p: Page) {
     p{margin:0;font:400 34px/1.5 "Liberation Sans",system-ui,sans-serif;color:#9ca3af;max-width:1400px}img{width:120px;height:120px;border-radius:26px}
   </style>${body}`;
   await p.setViewportSize({ width: 1920, height: 1080 });
-  await p.setContent(html(`<h1>Signed in on one computer.<br>Need it on <em>another</em>?</h1><p>Same staging login in a second browser, profile or machine, without the password and MFA again.</p>`));
+  await p.setContent(html(title));
   await p.screenshot({ path: path.join(OUT, 'title.png') });
   // Caption for an optional hook clip (scripts/store-video.mjs): transparent, text over a dark band at the bottom.
   await p.setContent(`<!doctype html><meta charset="utf-8"><style>html,body{margin:0;width:1920px;height:1080px;background:transparent}
@@ -142,13 +146,14 @@ async function cards(p: Page) {
     h1{font:800 66px/1.15 ui-monospace,"Liberation Mono",monospace;margin:0;letter-spacing:-1px;color:#f3f4f6}h1 em{font-style:normal;color:#10b981}
   </style><div><h1>Signed in on one computer.<br>Need it on <em>another</em>?</h1></div>`);
   await p.screenshot({ path: path.join(OUT, 'hook-text.png'), omitBackground: true });
-  await p.setContent(html(`<img src="data:image/png;base64,${ICON}"><h1>Session <em>Transfer</em></h1><p>Encrypted by default · Stays on your device · No account<br>Also exports a Playwright storageState</p><p style="color:#10b981">Free on the Chrome Web Store</p>`));
+  await p.setContent(html(end));
   await p.waitForFunction(() => [...document.images].every((i) => i.complete));
   await p.screenshot({ path: path.join(OUT, 'end.png') });
 }
 
 test('record the store demo video: sender and receiver side by side', async ({ h, b }) => {
   test.setTimeout(240_000);
+  OUT = path.resolve(import.meta.dirname, '../video-out/store-video');
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
   await underFixedHost(h.fixture.origin, h, true);
@@ -199,6 +204,85 @@ test('record the store demo video: sender and receiver side by side', async ({ h
   await click(rp, rp.getByTestId('inspect-button'));
   await expect(rp.getByTestId('import-session-button')).toBeVisible({ timeout: 30_000 });
   await rp.waitForTimeout(900);
+  await click(rp, rp.getByTestId('import-session-button'));
+  const replace = rp.getByTestId('conflict-replace');
+  if (await replace.waitFor({ timeout: 4000 }).then(() => true, () => false)) {
+    await click(rp, replace);
+    await click(rp, rp.getByTestId('conflict-continue-button'));
+  }
+  await expect(rp.getByTestId('verification-status')).toContainText('Passed', { timeout: 30_000 });
+  await expect(r.site.locator('#app')).toContainText('Welcome back', { timeout: 15_000 });
+  await chip(rp, null);
+  await thumb(rp, r.site);
+  await rp.evaluate(() => { document.getElementById('v-label')!.textContent = 'COMPUTER B · SIGNED IN'; });
+  await caption(rp, 'Signed in.<br><em>No password, no MFA.</em>', 'Every value is read back and checked.');
+  await rp.waitForTimeout(3200);
+
+  const tEnd = Date.now();
+  const fa = await stopA(), fb = await stopB();
+  fs.writeFileSync(path.join(OUT, 'frames.json'), JSON.stringify({ t0, tEnd, a: fa, b: fb }));
+});
+
+// Live transfer ("Send to another computer"). Needs a build with VITE_SIGNAL_URL set, for example the deployed Worker:
+//   VITE_SIGNAL_URL=https://<worker> npm run build && STORE_VIDEO=1 npx playwright test e2e/store-video.spec.ts -g live
+//   node scripts/store-video.mjs store-video-live
+test('record the live transfer demo video: sender and receiver side by side', async ({ h, b }) => {
+  test.setTimeout(240_000);
+  OUT = path.resolve(import.meta.dirname, '../video-out/store-video-live');
+  fs.rmSync(OUT, { recursive: true, force: true });
+  fs.mkdirSync(OUT, { recursive: true });
+  await underFixedHost(h.fixture.origin, h, true);
+  await underFixedHost(h.fixture.origin, b, false);
+  h.fixture.origin = SITE;
+
+  await cards(await h.context.newPage(),
+    `<h1>Live transfer.<br>No file, no <em>copy-paste</em>.</h1><p>Send a signed-in session straight to another computer with one code.</p>`,
+    `<img src="data:image/png;base64,${ICON}"><h1>Session <em>Transfer</em></h1><p>Live transfer: browser to browser, encrypted with the code<br>The signalling server only pairs the two browsers</p>`);
+  const a = await h.openPopup('ls=18&ss=4&idb=120&cache=6');
+  const r = await b.openPopup('ls=0&ss=0&idb=0&cache=0');
+  const sp = a.popup, rp = r.popup;
+  for (const site of [a.site, r.site]) await site.setViewportSize({ width: 720, height: 450 });
+  await stage(sp, 'COMPUTER A · SIGNED IN');
+  await stage(rp, 'COMPUTER B · SIGNED OUT');
+  await thumb(sp, a.site);
+  await thumb(rp, r.site);
+  await expect(sp.getByTestId('origin-card')).toBeVisible();
+  await caption(sp, 'Open the site.<br>Press <em>Send to another computer</em>.', 'Under More options.');
+  await caption(rp, 'Not signed in here.', 'Would mean password + MFA again.');
+  await idle(rp, true);
+
+  const t0 = Date.now();
+  const stopA = await record(sp, 'a');
+  const stopB = await record(rp, 'b');
+  for (const p of [sp, rp]) await p.evaluate(() => document.body.append(document.createElement('i')));
+
+  await sp.waitForTimeout(1300);
+  await click(sp, sp.getByTestId('more-options').locator('summary'));
+  await sp.waitForTimeout(400);
+  await click(sp, sp.getByTestId('live-send-button'));
+  const codeEl = sp.getByTestId('live-code');
+  await expect(codeEl).toHaveText(/^[a-z2-7]{6}(-[A-Z2-9]{4}){7}$/, { timeout: 30_000 });
+  const liveCode = (await codeEl.textContent())!;
+  await expect(sp.getByTestId('live-status')).toContainText('Waiting', { timeout: 15_000 });
+  await caption(sp, 'Share the <em>code</em>.<br>Keep this open.', 'Read it out or send it in chat.');
+  await sp.waitForTimeout(1600);
+
+  await chip(rp, 'Arrived: the <b>code</b>, by chat or read out. Nothing else to send.');
+  await idle(sp, true);
+  await idle(rp, false);
+  await caption(rp, 'Press <em>Receive</em>.<br>Enter the code.', 'Under Live transfer.');
+  await rp.waitForTimeout(1000);
+  await click(rp, rp.getByTestId('receive-session-button'));
+  await click(rp, rp.getByTestId('live-receive').locator('summary'));
+  await rp.getByTestId('live-code-input').fill(liveCode);
+  await rp.waitForTimeout(500);
+  await click(rp, rp.getByTestId('live-connect-button'));
+  await idle(sp, false);
+  await caption(sp, 'Connected.<br>Sent <em>browser to browser</em>.', 'Encrypted end to end with the code.');
+  await expect(rp.getByTestId('import-session-button')).toBeVisible({ timeout: 60_000 });
+  await caption(rp, 'See <em>what moves</em>.<br>Then restore.', 'A session restores only into the site it came from.');
+  await rp.waitForTimeout(900);
+  await idle(sp, true);
   await click(rp, rp.getByTestId('import-session-button'));
   const replace = rp.getByTestId('conflict-replace');
   if (await replace.waitFor({ timeout: 4000 }).then(() => true, () => false)) {

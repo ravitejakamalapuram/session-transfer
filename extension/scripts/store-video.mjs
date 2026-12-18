@@ -1,10 +1,10 @@
-// Encodes the frames recorded by e2e/store-video.spec.ts into test-results/store-video/promo-video.mp4
+// Encodes the frames recorded by e2e/store-video.spec.ts into video-out/store-video/promo-video.mp4
 // and promo-video-vertical.mp4 (1080p, H.264): title card, then sender (left) and receiver (right) side by side on one clock, then end card.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const DIR = path.resolve(import.meta.dirname, '../test-results/store-video');
+const DIR = path.resolve(import.meta.dirname, '../video-out', process.argv[2] ?? 'store-video'); // or store-video-live
 const OUT = path.join(DIR, 'promo-video.mp4');
 const CARD = 3.5; // seconds for the title and end cards
 
@@ -24,8 +24,8 @@ function list(name, frames) {
   return f;
 }
 
-// Optional narration: test-results/store-video/voiceover.wav, laid over the whole video from 0 s.
-// Optional hook: test-results/store-video/hook.mp4 (for example an AI clip); seconds HOOK_START.. replace the title card.
+// Optional narration: video-out/store-video/voiceover.wav, laid over the whole video from 0 s.
+// Optional hook: video-out/store-video/hook.mp4 (for example an AI clip); seconds HOOK_START.. replace the title card.
 const VO = path.join(DIR, 'voiceover.wav');
 const HOOK = path.join(DIR, 'hook.mp4');
 const HOOK_START = process.env.HOOK_START ?? '3';
