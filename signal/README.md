@@ -35,7 +35,7 @@ CORS headers are sent only for `chrome-extension://<32-letter id>` origins, whic
 cd signal && npm test
 ```
 
-Node 20 or later, no dependencies. The tests drive the real fetch handler against in-memory
+Node 20.6 or later (the test stub uses `module.register`), no dependencies. The tests drive the real fetch handler against in-memory
 fakes of the two Durable Objects (`src/logic.js` has no Cloudflare imports).
 
 ## Deploy

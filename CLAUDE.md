@@ -22,7 +22,7 @@ npm run test:e2e     # Playwright acceptance suite; builds dist/ with VITE_SIGNA
 npx playwright test e2e/send-flow.spec.ts -g "<name>"    # one e2e test (dist/ must already be built)
 npm run build && STORE_ASSETS=1 TZ=UTC npx playwright test e2e/store-shots.spec.ts   # regenerate store screenshots
 
-cd ../signal && npm test   # Worker tests, node --test, no dependencies
+cd ../signal && npm test   # Worker tests, node --test (Node 20.6+), no dependencies
 ```
 
 Unit tests are not discovered by glob: a new `*.test.ts(x)` file must be added to `rollupOptions.input` in
