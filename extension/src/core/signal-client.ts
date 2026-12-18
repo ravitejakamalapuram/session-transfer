@@ -35,9 +35,22 @@ export class SignalClient {
   async wait(kind: 'offer' | 'answer', deadline: number, signal?: AbortSignal, pollMs = POLL_MS): Promise<string | null> {
     while (Date.now() < deadline) {
       if (signal?.aborted) return null;
-      const res = await this.fetcher(this.url(kind), { method: 'GET', signal });
-      if (res.ok) return res.text();
-      if (res.status !== 404) throw new SignalError(`The signalling server refused the request (${res.status}).`);
+      // Each poll is cut off at the deadline too, so a stalled request or body cannot hang the caller.
+      const ctl = new AbortController();
+      const onAbort = () => ctl.abort();
+      signal?.addEventListener('abort', onAbort, { once: true });
+      const timer = setTimeout(onAbort, Math.max(0, deadline - Date.now()));
+      try {
+        const res = await this.fetcher(this.url(kind), { method: 'GET', signal: ctl.signal });
+        if (res.ok) return await res.text();
+        if (res.status !== 404) throw new SignalError(`The signalling server refused the request (${res.status}).`);
+      } catch (e) {
+        if (ctl.signal.aborted) return null;
+        throw e;
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+      }
       await new Promise((r) => setTimeout(r, pollMs));
     }
     return null;

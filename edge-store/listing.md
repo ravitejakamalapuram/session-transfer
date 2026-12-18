@@ -49,9 +49,11 @@ transfer, which receives connection details, never code.)
 
 **Data usage**: tick **Authentication information** (cookies and site storage are read for the
 site the user selects, only when they click Transfer, and stored only in the package they
-download). Leave every other category unticked. This matches the Chrome Web Store disclosure in
-CHROMEWEBSTORE.md section 4: local-only handling is still declared, but nothing is sent to the
-developer or any third party. Then tick each certification checkbox, which matches PRIVACY.md.
+download). The optional live transfer sends IP addresses, user agents and connection details (SDP)
+to the developer's signalling server, so do not declare the extension local-only: check whether IP
+address falls under a Location or personally identifiable information category on the day, and
+answer the same way as the Chrome Web Store Privacy tab (CHROMEWEBSTORE.md section 4). Then tick
+each certification checkbox, which matches PRIVACY.md.
 
 **Privacy Policy URL**: https://ravitejakamalapuram.github.io/session-transfer.html
 
