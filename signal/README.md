@@ -7,7 +7,7 @@ live transfer. It never sees the transfer secret, the package or any cookie.
 
 One Durable Object per room holds the offer and the answer as opaque strings. The room is deleted
 as soon as the answer is read, or 5 minutes after the offer was written (an alarm deletes it even
-if nobody comes back). A second Durable Object per client IP holds a write counter, which is
+if nobody comes back). Two more Durable Objects per client IP hold a write counter and a read counter, each
 deleted when its 10-minute window ends. Nothing else is stored, and the code logs nothing.
 
 ## API
