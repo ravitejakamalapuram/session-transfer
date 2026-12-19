@@ -44,12 +44,15 @@ means an Edge-specific manifest (a build flavor), which this repo does not have 
 - **Host permissions (http/https)**: The product's purpose is transferring sessions for any website the user is logged into, so a fixed host list is impossible. Access is on-demand (user clicks the toolbar action), page scripting is limited to the selected origin, cookie reads also cover up to 5 host names the user adds under More options, and restore targets the package's own origin: encrypted packages bind that origin as AEAD authenticated data, while plain ("Skip the code") packages have no tamper detection and rely on an extension-side origin check.
 
 **Are you using remote code?** No, I am not using remote code. (All scripts are bundled into the
-package at build time. The only server it contacts is the signalling server for the optional live
-transfer, which receives connection details, never code.)
+package at build time. The only servers it contacts are used by the optional live transfer: the
+signalling server, which receives connection details, and Cloudflare's public STUN server
+(stun.cloudflare.com), which sees the browser's IP address. Neither sends code.)
 
 **Data usage**: tick **Authentication information** (cookies and site storage are read for the
-site the user selects, only when they click Transfer, and stored only in the package they
-download). The optional live transfer sends IP addresses, user agents and connection details (SDP)
+site the user selects, only when they click Transfer or Send to another computer. They are stored
+only in the package the user downloads, or sent encrypted straight to the other browser by the live
+transfer without a download, and the short-lived ready result stays in session storage while the
+popup is closed). The optional live transfer sends IP addresses, user agents and connection details (SDP)
 to the developer's signalling server, so do not declare the extension local-only: check whether IP
 address falls under a Location or personally identifiable information category on the day, and
 answer the same way as the Chrome Web Store Privacy tab (CHROMEWEBSTORE.md section 4). Then tick

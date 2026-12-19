@@ -39,6 +39,9 @@ test('live transfer moves the session; the server never sees the secret or the p
     await r.popup.getByTestId('live-connect-button').click();
     await expect(r.popup.getByTestId('import-session-button')).toBeVisible({ timeout: 60_000 });
     await expect(a.popup.getByTestId('live-done-button')).toBeVisible({ timeout: 15_000 });
+    // The outcome survives a reopen until the user leaves it.
+    await a.popup.reload();
+    await expect(a.popup.getByTestId('live-done-button')).toBeVisible({ timeout: 15_000 });
 
     await r.popup.getByTestId('import-session-button').click();
     const conflict = r.popup.getByTestId('conflict-replace');

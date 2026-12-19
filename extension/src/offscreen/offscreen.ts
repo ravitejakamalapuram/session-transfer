@@ -11,6 +11,8 @@ const ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 const GATHER_MS = 5000;
 const CONNECT_MS = 20_000;
 const HIGH_WATER = 1024 * 1024;
+/** How long a finished send's outcome waits for a popup: the 5 minutes a package is accepted for. */
+const RESULT_KEEP_MS = 5 * 60_000;
 
 function gathered(pc: RTCPeerConnection): Promise<void> {
   if (pc.iceGatheringState === 'complete') return Promise.resolve();
@@ -160,16 +162,24 @@ interface Active {
 let active: Active | null = null;
 
 function start(req: Extract<LiveRequest, { type: 'send' | 'receive' }>, port: chrome.runtime.Port) {
-  // Only one transfer runs at a time, so a send left running cannot outlive a new one.
-  active?.abort.abort();
+  // Only one transfer runs at a time, so a send left running cannot outlive a new one. A popup or
+  // Receive tab still showing the old one is told it stopped.
+  if (active) {
+    active.port?.postMessage({ type: 'error', message: 'Another live transfer started, so this one stopped.' } satisfies LiveResponse);
+    active.abort.abort();
+  }
   const op: Active = { kind: req.type, roomId: req.roomId, secret: req.secret, abort: new AbortController(), port };
   active = op;
   const post = (m: LiveResponse) => {
     if (active !== op) return;
     op.last = m;
-    if (!op.port) return; // No popup open: the outcome waits for one to attach.
-    op.port.postMessage(m);
-    if (m.type !== 'status') active = null;
+    op.port?.postMessage(m);
+    if (m.type === 'status') return;
+    // A receive's popup takes its package now. A send's outcome stays until the popup leaves it
+    // (Done or the file fallback cancels it), so a popup that closes first still sees it on reopen,
+    // but no longer than a package is accepted for.
+    if (op.kind === 'receive') active = null;
+    else setTimeout(() => active === op && (active = null), RESULT_KEEP_MS);
   };
   const run = req.type === 'send' ? runSend(req, post, op.abort.signal) : runReceive(req, post, op.abort.signal);
   run.catch((e: Error) => op.abort.signal.aborted || post({ type: 'error', message: e.message }));
@@ -197,10 +207,8 @@ chrome.runtime.onConnect.addListener((port) => {
     if (req.type === 'attach') {
       const op = active;
       if (op?.kind !== 'send') return port.postMessage({ type: 'idle' } satisfies LiveResponse);
-      port.postMessage({ type: 'active', roomId: op.roomId, secret: op.secret, last: op.last } satisfies LiveResponse);
-      if (op.last && op.last.type !== 'status') active = null;
-      else op.port = port;
-      return;
+      op.port = port;
+      return port.postMessage({ type: 'active', roomId: op.roomId, secret: op.secret, last: op.last } satisfies LiveResponse);
     }
     start(req, port);
   });
