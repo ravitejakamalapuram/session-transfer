@@ -168,8 +168,9 @@ export default function App() {
         setView('receive');
         return;
       }
-      // A live send keeps running after the popup closes, so pick it up again.
-      const live = ready ? await resumeLiveSend() : false;
+      // A live send keeps running after the popup closes, so pick it up again (even if the Ready
+      // result was lost or expired, so it can still be seen and cancelled).
+      const live = await resumeLiveSend();
       if (cancelled) return;
       stop = runOp({ type: 'detect' }, (msg) => {
         if (msg.type === 'detected') {
@@ -589,7 +590,7 @@ export default function App() {
             onFallback={() => {
               endLive();
               cleanup.current?.();
-              setView('ready');
+              setView(collected ? 'ready' : 'home');
             }}
             onDone={finishTransfer}
           />

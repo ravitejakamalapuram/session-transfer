@@ -26,6 +26,11 @@ test('live transfer moves the session; the server never sees the secret or the p
     await a.popup.reload();
     await expect(codeEl).toHaveText(liveCode, { timeout: 15_000 });
     await expect(a.popup.getByTestId('live-status')).toContainText('Waiting');
+    // It comes back even when the saved Ready result is gone (a failed write or an expired result).
+    await a.popup.evaluate(() => chrome.storage.session.remove('readyResult'));
+    await a.popup.reload();
+    await expect(codeEl).toHaveText(liveCode, { timeout: 15_000 });
+    await expect(a.popup.getByTestId('live-status')).toContainText('Waiting');
 
     const r = await b.openPopup('ls=0&ss=0&idb=0&cache=0');
     await r.popup.getByTestId('receive-session-button').click();
