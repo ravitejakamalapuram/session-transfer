@@ -197,6 +197,17 @@ export default function App() {
     if ((view === 'ready' || view === 'live-send') && collected) saveReadyResult({ collected, saved });
   }, [view, collected, saved]);
 
+  // The live screen offers the file only while the export is still accepted; re-render at expiry.
+  const fileUsable = !!collected && Date.now() < collected.pkg.expiresAt;
+  const [, setExpiryTick] = useState(0);
+  useEffect(() => {
+    if (view !== 'live-send' || !collected) return;
+    const ms = collected.pkg.expiresAt - Date.now();
+    if (ms <= 0) return;
+    const t = setTimeout(() => setExpiryTick((n) => n + 1), ms);
+    return () => clearTimeout(t);
+  }, [view, collected]);
+
   const toError = (m: string, onRetry: (() => void) | null = null, fromReceive = false) => {
     setErrorMsg(m);
     setRetry(onRetry ? () => onRetry : null);
@@ -586,12 +597,12 @@ export default function App() {
         {view === 'live-send' && liveSend && (
           <LiveSend
             state={liveSend}
-            hasFile={!!collected}
+            hasFile={fileUsable}
             onCopy={() => navigator.clipboard.writeText(liveSend.code).then(() => setLiveSend((s) => s && { ...s, copied: true }), () => undefined)}
             onFallback={() => {
               endLive();
               cleanup.current?.();
-              setView(collected ? 'ready' : 'home');
+              setView(fileUsable ? 'ready' : 'home');
             }}
             onDone={finishTransfer}
           />
@@ -1208,7 +1219,7 @@ function LiveSend({
   onDone,
 }: {
   state: LiveSendState;
-  /** False when the export is gone (its Ready result expired), so there is no file to fall back to. */
+  /** False when the export is gone or expired, so there is no file to fall back to. */
   hasFile: boolean;
   onCopy: () => void;
   onFallback: () => void;
