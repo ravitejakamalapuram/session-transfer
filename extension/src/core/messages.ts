@@ -76,7 +76,9 @@ export type LiveRequest =
   | { type: 'send'; roomId: string; secret: string; packageText: string }
   | { type: 'receive'; roomId: string; secret: string }
   /** The user chose the file instead: stop the transfer and close the connection. */
-  | { type: 'cancel' };
+  | { type: 'cancel' }
+  /** Sent by a reopened popup: report the send still running (or just finished) in the offscreen document. */
+  | { type: 'attach' };
 
 export type LiveResponse =
   | { type: 'status'; stage: 'waiting' | 'connecting' | 'sending' | 'receiving'; pct?: number }
@@ -84,4 +86,8 @@ export type LiveResponse =
   | { type: 'received'; packageText: string }
   | { type: 'timeout' }
   | { type: 'cancelled' }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string }
+  /** Reply to `attach`: the running send, with its last message (none yet while it sets up). */
+  | { type: 'active'; roomId: string; secret: string; last?: LiveResponse }
+  /** Reply to `attach` when no send is running. */
+  | { type: 'idle' };

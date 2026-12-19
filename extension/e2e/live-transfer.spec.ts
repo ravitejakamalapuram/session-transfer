@@ -22,12 +22,27 @@ test('live transfer moves the session; the server never sees the secret or the p
     const liveCode = (await codeEl.textContent())!;
     await expect(a.popup.getByTestId('live-status')).toContainText('Waiting', { timeout: 15_000 });
 
+    // Closing and reopening the popup picks the running send back up, with the same code and status.
+    await a.popup.reload();
+    await expect(codeEl).toHaveText(liveCode, { timeout: 15_000 });
+    await expect(a.popup.getByTestId('live-status')).toContainText('Waiting');
+    // It comes back even when the saved Ready result is gone (a failed write or an expired result).
+    await a.popup.evaluate(() => chrome.storage.session.remove('readyResult'));
+    await a.popup.reload();
+    await expect(codeEl).toHaveText(liveCode, { timeout: 15_000 });
+    await expect(a.popup.getByTestId('live-status')).toContainText('Waiting');
+    // With no export left there is no file to fall back to, so the button says so.
+    await expect(a.popup.getByTestId('live-fallback-button')).toHaveText('Cancel and start over');
+
     const r = await b.openPopup('ls=0&ss=0&idb=0&cache=0');
     await r.popup.getByTestId('receive-session-button').click();
     await r.popup.getByTestId('live-receive').locator('summary').click();
     await r.popup.getByTestId('live-code-input').fill(liveCode);
     await r.popup.getByTestId('live-connect-button').click();
     await expect(r.popup.getByTestId('import-session-button')).toBeVisible({ timeout: 60_000 });
+    await expect(a.popup.getByTestId('live-done-button')).toBeVisible({ timeout: 15_000 });
+    // The outcome survives a reopen until the user leaves it.
+    await a.popup.reload();
     await expect(a.popup.getByTestId('live-done-button')).toBeVisible({ timeout: 15_000 });
 
     await r.popup.getByTestId('import-session-button').click();

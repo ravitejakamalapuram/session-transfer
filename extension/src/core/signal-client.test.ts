@@ -36,4 +36,12 @@ describe('signal client', () => {
     await assert.rejects(new SignalClient('abc234', '', fakeFetch([[409, '']]).fn).put('answer', 's'), SignalError);
     await assert.rejects(new SignalClient('abc234', '', fakeFetch([[429, '']]).fn).put('offer', 's'), /Too many/);
   });
+
+  it('returns null at the deadline even when a request stalls', async () => {
+    const stall: Fetch = (_input, init) =>
+      new Promise((_, no) => init?.signal?.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError'))));
+    const start = Date.now();
+    assert.equal(await new SignalClient('abc234', 'https://signal.test', stall).wait('offer', start + 50, undefined, 1), null);
+    assert.ok(Date.now() - start < 1000);
+  });
 });

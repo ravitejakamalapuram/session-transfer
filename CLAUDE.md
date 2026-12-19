@@ -46,9 +46,12 @@ Unit tests are not discovered by glob: a new `*.test.ts(x)` file must be added t
   `live-port.ts` are the port clients; `ready.tsx` keeps the last result in `chrome.storage` while the popup
   is closed.
 - Live transfer ("Send to another computer"): `src/offscreen/offscreen.ts` owns the `RTCPeerConnection`
-  (the service worker has no WebRTC, and the popup closes on blur). `core/live.ts` frames the package
-  over the data channel; `core/signal-client.ts` swaps SDP through `signal/`. The feature is dormant unless
-  `SIGNAL_URL` (from `VITE_SIGNAL_URL` at build time) is set.
+  (the service worker has no WebRTC, and the popup closes on blur). A send outlives its popup: a reopened
+  popup sends `attach` to get the running send's code, status and cancel back. `core/live.ts` frames the package
+  over the data channel; `core/signal-client.ts` swaps SDP through `signal/`. `SIGNAL_URL` defaults to the
+  deployed Worker and `VITE_SIGNAL_URL` overrides it at build time. An empty `VITE_SIGNAL_URL` falls back to
+  the default. To hide the feature, leave `VITE_SIGNAL_URL` empty or unset and empty the default in
+  `signal-client.ts`; a nonempty override keeps the feature visible.
 - `manifest.config.ts` (crxjs) generates the manifest; the version comes from `extension/package.json`.
   Each permission is justified in a comment there, and CSP forbids eval and remote code.
 
@@ -62,6 +65,8 @@ TLS-bound state cannot be moved, and the UI must say so. See `extension/docs/thr
 
 - CI and releases are reusable workflows from `ravitejakamalapuram/release-platform@v2`, configured by
   `release.yaml` (test, e2e, build, Chrome target). Merging to `main` auto-publishes to the Chrome Web Store.
+  The release runs e2e after the build and zips `extension/dist` as left behind, so the e2e command must
+  rebuild the store bundle last (`test:e2e` builds with the local `VITE_SIGNAL_URL`).
 - Store listing copy lives in `chrome-store/store.config.json`, `extension/store-listing.md`,
   `CHROMEWEBSTORE.md` and `edge-store/`. `PRIVACY.md` is the source of the public privacy policy.
 - Never commit locally rendered store screenshots: CI compares them and renderer differences fail it.

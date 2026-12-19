@@ -2,10 +2,14 @@ import { LIVE_PORT_NAME, LiveRequest, LiveResponse } from '../core/messages';
 
 const OFFSCREEN_URL = 'offscreen.html';
 
-async function ensureOffscreen(): Promise<void> {
+async function offscreenExists(): Promise<boolean> {
   const url = chrome.runtime.getURL(OFFSCREEN_URL);
   const existing = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT], documentUrls: [url] });
-  if (existing.length) return;
+  return existing.length > 0;
+}
+
+async function ensureOffscreen(): Promise<void> {
+  if (await offscreenExists()) return;
   await chrome.offscreen.createDocument({
     url: OFFSCREEN_URL,
     reasons: [chrome.offscreen.Reason.WEB_RTC],
@@ -28,6 +32,37 @@ export async function runLive(
   const port = chrome.runtime.connect({ name: LIVE_PORT_NAME });
   port.onMessage.addListener(onMessage);
   port.postMessage(request);
+  return disconnecter(port, onMessage);
+}
+
+/**
+ * Reconnects a reopened popup to a send still running (or just finished) in the offscreen
+ * document. Resolves null when there is none; otherwise the send's live code parts, its last
+ * message, and a disconnect function like runLive's.
+ */
+export async function attachLive(
+  onMessage: (msg: LiveResponse) => void,
+): Promise<{ roomId: string; secret: string; last?: LiveResponse; stop: (cancel?: boolean) => void } | null> {
+  if (!(await offscreenExists())) return null;
+  const port = chrome.runtime.connect({ name: LIVE_PORT_NAME });
+  const reply = await new Promise<LiveResponse | null>((resolve) => {
+    const first = (m: LiveResponse) => {
+      port.onMessage.removeListener(first);
+      resolve(m);
+    };
+    port.onMessage.addListener(first);
+    port.onDisconnect.addListener(() => resolve(null));
+    port.postMessage({ type: 'attach' } satisfies LiveRequest);
+  });
+  if (reply?.type !== 'active') {
+    port.disconnect();
+    return null;
+  }
+  port.onMessage.addListener(onMessage);
+  return { roomId: reply.roomId, secret: reply.secret, last: reply.last, stop: disconnecter(port, onMessage) };
+}
+
+function disconnecter(port: chrome.runtime.Port, onMessage: (msg: LiveResponse) => void): (cancel?: boolean) => void {
   let connected = true;
   return (cancel = false) => {
     if (!connected) return;
