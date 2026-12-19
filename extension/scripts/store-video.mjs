@@ -12,13 +12,14 @@ const { t0, tEnd, a, b } = JSON.parse(fs.readFileSync(path.join(DIR, 'frames.jso
 
 /** concat-demuxer list: each frame is held until the next one, from t0 to tEnd. */
 function list(name, frames) {
+  const q = (p) => `'${p.replaceAll("'", "'\\''")}'`; // concat-demuxer quoting
   let s = '';
   for (let i = 0; i < frames.length; i++) {
     const from = i === 0 ? t0 : frames[i].t;
     const to = i + 1 < frames.length ? frames[i + 1].t : tEnd;
-    if (to > from) s += `file '${frames[i].file}'\nduration ${((to - from) / 1000).toFixed(3)}\n`;
+    if (to > from) s += `file ${q(frames[i].file)}\nduration ${((to - from) / 1000).toFixed(3)}\n`;
   }
-  s += `file '${frames.at(-1).file}'\n`; // the demuxer needs the last file repeated to honour its duration
+  s += `file ${q(frames.at(-1).file)}\n`; // the demuxer needs the last file repeated to honour its duration
   const f = path.join(DIR, `${name}.txt`);
   fs.writeFileSync(f, s);
   return f;
@@ -30,6 +31,8 @@ const VO = path.join(DIR, 'voiceover.wav');
 const HOOK = path.join(DIR, 'hook.mp4');
 const HOOK_START = process.env.HOOK_START ?? '3';
 const useHook = fs.existsSync(HOOK);
+
+const DUR = (2 * CARD + (tEnd - t0) / 1000).toFixed(3); // narration is padded or cut to the video's length
 
 /** layout: 'wide' = 1920x1080, halves side by side; 'tall' = 1080x1920, halves stacked (LinkedIn, Shorts). */
 function encode(out, layout) {
@@ -50,8 +53,8 @@ function encode(out, layout) {
   const first = !hook ? `[0]${fit}[t]` : `[0]scale=1920:1080,setsar=1[hv];[hv][4]overlay=0:H-h,${fit}[t]`;
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...inputs,
     '-filter_complex',
-    `${first};[1]fps=30,scale=960:1080,setsar=1[l];[2]fps=30,scale=960:1080,setsar=1[r];[l][r]${join},${fit}[m];[3]${fit}[e];[t][m][e]concat=n=3:v=1[out]`,
-    '-map', '[out]', ...(audioIdx >= 0 ? ['-map', `${audioIdx}:a`, '-c:a', 'aac', '-b:a', '160k', '-shortest'] : []),
+    `${first};[1]fps=30,scale=960:1080,setsar=1[l];[2]fps=30,scale=960:1080,setsar=1[r];[l][r]${join},${fit}[m];[3]${fit}[e];[t][m][e]concat=n=3:v=1[out]${audioIdx >= 0 ? `;[${audioIdx}:a]apad=whole_dur=${DUR},atrim=0:${DUR}[aud]` : ''}`,
+    '-map', '[out]', ...(audioIdx >= 0 ? ['-map', '[aud]', '-c:a', 'aac', '-b:a', '160k'] : []),
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-movflags', '+faststart', out], { stdio: 'inherit' });
   console.log(`wrote ${out}`);
 }

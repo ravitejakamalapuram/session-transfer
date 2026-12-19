@@ -224,9 +224,10 @@ test('record the store demo video: sender and receiver side by side', async ({ h
 });
 
 // Live transfer ("Send to another computer"). Needs a build with VITE_SIGNAL_URL set, for example the deployed Worker:
-//   VITE_SIGNAL_URL=https://<worker> npm run build && STORE_VIDEO=1 npx playwright test e2e/store-video.spec.ts -g live
+//   VITE_SIGNAL_URL=https://<worker> npm run build && STORE_VIDEO=1 STORE_VIDEO_LIVE=1 npx playwright test e2e/store-video.spec.ts -g live
 //   node scripts/store-video.mjs store-video-live
 test('record the live transfer demo video: sender and receiver side by side', async ({ h, b }) => {
+  test.skip(!process.env.STORE_VIDEO_LIVE, 'needs a build with VITE_SIGNAL_URL; set STORE_VIDEO_LIVE=1');
   test.setTimeout(240_000);
   OUT = path.resolve(import.meta.dirname, '../video-out/store-video-live');
   fs.rmSync(OUT, { recursive: true, force: true });
