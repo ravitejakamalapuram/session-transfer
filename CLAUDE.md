@@ -21,6 +21,7 @@ node --test test-dist/crypto.test.js                     # one unit test file (a
 npm run test:e2e     # Playwright acceptance suite; builds dist/ with VITE_SIGNAL_URL=http://127.0.0.1:8787 first
 npx playwright test e2e/send-flow.spec.ts -g "<name>"    # one e2e test (dist/ must already be built)
 npm run build && STORE_ASSETS=1 TZ=UTC npx playwright test e2e/store-shots.spec.ts   # regenerate store screenshots
+npm run build && STORE_VIDEO=1 npx playwright test e2e/store-video.spec.ts && node scripts/store-video.mjs   # record the store demo video (needs ffmpeg; MP4 goes to YouTube, never commit it)
 
 cd ../signal && npm test   # Worker tests, node --test, no dependencies
 ```

@@ -14,6 +14,7 @@
     "../extension/store-assets/screenshot-receive.png",
     "../extension/store-assets/screenshot-restored.png"
   ],
+  "promoVideo": "https://youtu.be/PJEUKzwJgec",
   "promotionalImages": {
     "smallTile": "../extension/store-assets/tile-small-440x280.png",
     "marquee": "../extension/store-assets/tile-marquee-1400x560.png"
