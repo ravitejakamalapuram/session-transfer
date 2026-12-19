@@ -7,7 +7,7 @@ live transfer. It never sees the transfer secret, the package or any cookie.
 
 One Durable Object per room holds the offer and the answer as opaque strings. The room is deleted
 as soon as the answer is read, or 5 minutes after the offer was written (an alarm deletes it even
-if nobody comes back). A second Durable Object per client IP holds a write counter, which is
+if nobody comes back). Two more Durable Objects per client IP hold a write counter and a read counter, each
 deleted when its 10-minute window ends. Nothing else is stored, and the code logs nothing.
 
 ## API
@@ -25,7 +25,8 @@ All paths are `/room/:roomId/offer` or `/room/:roomId/answer`, where `roomId` ma
 
 Other responses: 400 for a bad `roomId` or an empty body, 404 for any other path, 405 for other
 methods, 413 for a body over 16 KB, 415 unless the body is `text/plain` or `application/json`,
-and 429 (with `Retry-After`) after 30 writes from one IP in 10 minutes. Reads are not rate limited.
+and 429 (with `Retry-After`) after 30 writes or 2000 reads from one IP in 10 minutes (reads have their own counter, sized for the client's
+1.5 s polling).
 CORS headers are sent only for `chrome-extension://<32-letter id>` origins, which are reflected.
 
 ## Tests
@@ -34,7 +35,7 @@ CORS headers are sent only for `chrome-extension://<32-letter id>` origins, whic
 cd signal && npm test
 ```
 
-Node 20 or later, no dependencies. The tests drive the real fetch handler against in-memory
+Node 20.6 or later (the test stub uses `module.register`), no dependencies. The tests drive the real fetch handler against in-memory
 fakes of the two Durable Objects (`src/logic.js` has no Cloudflare imports).
 
 ## Deploy

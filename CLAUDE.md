@@ -23,7 +23,7 @@ npx playwright test e2e/send-flow.spec.ts -g "<name>"    # one e2e test (dist/ m
 npm run build && STORE_ASSETS=1 TZ=UTC npx playwright test e2e/store-shots.spec.ts   # regenerate store screenshots
 npm run build && STORE_VIDEO=1 npx playwright test e2e/store-video.spec.ts && node scripts/store-video.mjs   # record the store demo video (needs ffmpeg; MP4 goes to YouTube, never commit it)
 
-cd ../signal && npm test   # Worker tests, node --test, no dependencies
+cd ../signal && npm test   # Worker tests, node --test (Node 20.6+), no dependencies
 ```
 
 Unit tests are not discovered by glob: a new `*.test.ts(x)` file must be added to `rollupOptions.input` in

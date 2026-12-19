@@ -5,6 +5,9 @@ export const ROOM_ID_RE = /^[a-z2-7]{6,8}$/;
 export const MAX_BODY_BYTES = 16 * 1024;
 export const ROOM_TTL_MS = 5 * 60 * 1000;
 export const RATE_LIMIT = 30;
+// Reads are polled every 1.5 s while a code waits (~200 per transfer), so they get their own, larger
+// budget: enough for several transfers behind one NAT, far too few to scan for live room ids.
+export const READ_RATE_LIMIT = 2000;
 export const RATE_WINDOW_MS = 10 * 60 * 1000;
 
 const SLOTS = new Set(['offer', 'answer']);
@@ -56,10 +59,10 @@ export function roomStep(state, { method, slot, body, type }, now) {
 }
 
 /** Fixed-window counter. state is null or { windowStart, count }. */
-export function rateStep(state, now) {
+export function rateStep(state, now, limit = RATE_LIMIT) {
   if (!state || now >= state.windowStart + RATE_WINDOW_MS) state = { windowStart: now, count: 0 };
   const retryAfter = Math.ceil((state.windowStart + RATE_WINDOW_MS - now) / 1000);
-  if (state.count >= RATE_LIMIT) return { allowed: false, retryAfter, state };
+  if (state.count >= limit) return { allowed: false, retryAfter, state };
   return { allowed: true, retryAfter, state: { ...state, count: state.count + 1 } };
 }
 
@@ -98,9 +101,9 @@ export class RateCore {
     this.now = now;
   }
 
-  async hit() {
+  async hit(limit = RATE_LIMIT) {
     const before = (await this.storage.get('rate')) ?? null;
-    const { state, allowed, retryAfter } = rateStep(before, this.now());
+    const { state, allowed, retryAfter } = rateStep(before, this.now(), limit);
     if (state !== before) {
       await this.storage.put('rate', state);
       if (state.windowStart !== before?.windowStart) await this.storage.setAlarm(state.windowStart + RATE_WINDOW_MS);
@@ -151,7 +154,11 @@ export async function handleFetch(request, env) {
     if (request.method !== 'GET' && request.method !== 'PUT') return reply(405, null, { Allow: 'GET, PUT, OPTIONS' });
 
     const room = () => env.ROOMS.get(env.ROOMS.idFromName(route.roomId));
+    const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
     if (request.method === 'GET') {
+      // Separate counter object so polling never eats into the write budget.
+      const limit = await env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(`read:${ip}`)).hit(READ_RATE_LIMIT);
+      if (!limit.allowed) return reply(429, null, { 'Retry-After': String(limit.retryAfter) });
       const r = await room().handle({ method: 'GET', slot: route.slot });
       return r.status === 200 ? reply(200, r.body, { 'Content-Type': r.type }) : reply(r.status);
     }
@@ -163,7 +170,6 @@ export async function handleFetch(request, env) {
     if (body === null) return reply(413);
     if (body === '') return reply(400);
 
-    const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
     const limit = await env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(ip)).hit();
     if (!limit.allowed) return reply(429, null, { 'Retry-After': String(limit.retryAfter) });
 

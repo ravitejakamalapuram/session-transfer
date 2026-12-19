@@ -17,15 +17,17 @@ export class Room extends DurableObject {
   }
 }
 
-// One instance per client IP. Holds a write counter for at most RATE_WINDOW_MS.
+// One instance per client IP and kind (writes, or reads under "read:<ip>"). Holds a counter for at
+// most RATE_WINDOW_MS.
 export class RateLimiter extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.core = new RateCore(ctx.storage);
   }
 
-  hit() {
-    return this.core.hit();
+  // Reads pass READ_RATE_LIMIT; writes pass nothing and get RATE_LIMIT.
+  hit(limit) {
+    return this.core.hit(limit);
   }
 
   alarm() {
