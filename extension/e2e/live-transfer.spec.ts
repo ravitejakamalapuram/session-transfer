@@ -31,6 +31,8 @@ test('live transfer moves the session; the server never sees the secret or the p
     await a.popup.reload();
     await expect(codeEl).toHaveText(liveCode, { timeout: 15_000 });
     await expect(a.popup.getByTestId('live-status')).toContainText('Waiting');
+    // With no export left there is no file to fall back to, so the button says so.
+    await expect(a.popup.getByTestId('live-fallback-button')).toHaveText('Cancel and start over');
 
     const r = await b.openPopup('ls=0&ss=0&idb=0&cache=0');
     await r.popup.getByTestId('receive-session-button').click();

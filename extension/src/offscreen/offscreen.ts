@@ -163,8 +163,8 @@ let active: Active | null = null;
 
 function start(req: Extract<LiveRequest, { type: 'send' | 'receive' }>, port: chrome.runtime.Port) {
   // Only one transfer runs at a time, so a send left running cannot outlive a new one. A popup or
-  // Receive tab still showing the old one is told it stopped.
-  if (active) {
+  // Receive tab still showing a running one is told it stopped; a finished one is left as it ended.
+  if (active && (!active.last || active.last.type === 'status')) {
     active.port?.postMessage({ type: 'error', message: 'Another live transfer started, so this one stopped.' } satisfies LiveResponse);
     active.abort.abort();
   }

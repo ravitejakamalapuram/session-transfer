@@ -586,6 +586,7 @@ export default function App() {
         {view === 'live-send' && liveSend && (
           <LiveSend
             state={liveSend}
+            hasFile={!!collected}
             onCopy={() => navigator.clipboard.writeText(liveSend.code).then(() => setLiveSend((s) => s && { ...s, copied: true }), () => undefined)}
             onFallback={() => {
               endLive();
@@ -1199,7 +1200,21 @@ function liveSendUpdate(m: LiveResponse): Partial<LiveSendState> {
   }
 }
 
-function LiveSend({ state, onCopy, onFallback, onDone }: { state: LiveSendState; onCopy: () => void; onFallback: () => void; onDone: () => void }) {
+function LiveSend({
+  state,
+  hasFile,
+  onCopy,
+  onFallback,
+  onDone,
+}: {
+  state: LiveSendState;
+  /** False when the export is gone (its Ready result expired), so there is no file to fall back to. */
+  hasFile: boolean;
+  onCopy: () => void;
+  onFallback: () => void;
+  onDone: () => void;
+}) {
+  const fallbackLabel = hasFile ? 'Use the file instead' : 'Cancel and start over';
   return (
     <div className="gap fade-in" data-testid="live-send">
       <div className="section-title">Send to another computer (beta)</div>
@@ -1217,9 +1232,10 @@ function LiveSend({ state, onCopy, onFallback, onDone }: { state: LiveSendState;
         <>
           <div className="callout warn" data-testid="live-failed" role="alert">
             {state.failed}
+            {!hasFile && ' This export has expired, so start over to get a new code.'}
           </div>
           <Button testid="live-fallback-button" onClick={onFallback}>
-            Use the file instead
+            {fallbackLabel}
           </Button>
         </>
       ) : (
@@ -1234,7 +1250,7 @@ function LiveSend({ state, onCopy, onFallback, onDone }: { state: LiveSendState;
       ) : (
         !state.failed && (
           <Button testid="live-fallback-button" variant="ghost" onClick={onFallback}>
-            Use the file instead
+            {fallbackLabel}
           </Button>
         )
       )}
