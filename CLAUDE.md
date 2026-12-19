@@ -45,7 +45,8 @@ Unit tests are not discovered by glob: a new `*.test.ts(x)` file must be added t
   `live-port.ts` are the port clients; `ready.tsx` keeps the last result in `chrome.storage` while the popup
   is closed.
 - Live transfer ("Send to another computer"): `src/offscreen/offscreen.ts` owns the `RTCPeerConnection`
-  (the service worker has no WebRTC, and the popup closes on blur). `core/live.ts` frames the package
+  (the service worker has no WebRTC, and the popup closes on blur). A send outlives its popup: a reopened
+  popup sends `attach` to get the running send's code, status and cancel back. `core/live.ts` frames the package
   over the data channel; `core/signal-client.ts` swaps SDP through `signal/`. `SIGNAL_URL` defaults to the
   deployed Worker and `VITE_SIGNAL_URL` overrides it at build time. An empty `VITE_SIGNAL_URL` falls back to
   the default. To hide the feature, leave `VITE_SIGNAL_URL` empty or unset and empty the default in

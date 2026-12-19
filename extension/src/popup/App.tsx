@@ -24,7 +24,7 @@ import {
 import { DetectInfo, LiveResponse, OpResponse } from '../core/messages';
 import { formatLiveCode, generateRoomId, LIVE_MAX_CHARS, parseLiveCode } from '../core/live';
 import { SIGNAL_URL } from '../core/signal-client';
-import { runLive } from './live-port';
+import { attachLive, runLive } from './live-port';
 
 type View =
   | 'loading'
@@ -152,7 +152,7 @@ export default function App() {
   useEffect(() => {
     let stop: (() => void) | undefined;
     let cancelled = false;
-    Promise.all([loadDraft(), IS_RECEIVE_TAB ? null : loadReadyResult(), loadRequireCode()]).then(([draft, ready, req]) => {
+    Promise.all([loadDraft(), IS_RECEIVE_TAB ? null : loadReadyResult(), loadRequireCode()]).then(async ([draft, ready, req]) => {
       if (cancelled) return;
       setRequireCode(req);
       if (ready) {
@@ -168,10 +168,13 @@ export default function App() {
         setView('receive');
         return;
       }
+      // A live send keeps running after the popup closes, so pick it up again.
+      const live = ready ? await resumeLiveSend() : false;
+      if (cancelled) return;
       stop = runOp({ type: 'detect' }, (msg) => {
         if (msg.type === 'detected') {
           setDetect(msg.info);
-          setView(ready ? 'ready' : draft ? 'receive' : 'home');
+          setView(live ? 'live-send' : ready ? 'ready' : draft ? 'receive' : 'home');
         } else if (msg.type === 'error') {
           setErrorMsg(msg.message);
           setView('error');
@@ -274,7 +277,7 @@ export default function App() {
     }
     const liveCode = formatLiveCode(generateRoomId(), secret);
     const { roomId } = parseLiveCode(liveCode)!;
-    setLiveSend({ code: liveCode, stage: 'Setting up the connection…' });
+    setLiveSend({ code: liveCode, stage: LIVE_SETUP_STAGE });
     setView('live-send');
     const attempt = ++liveAttempt.current;
     const update = (m: LiveResponse) => {
@@ -287,6 +290,20 @@ export default function App() {
         liveCancel.current = () => stop(true);
       })
       .catch((e: Error) => update({ type: 'error', message: e.message }));
+  };
+
+  // Shows a send that is still running in the offscreen document, with its code, status and cancel.
+  const resumeLiveSend = async (): Promise<boolean> => {
+    const attempt = ++liveAttempt.current;
+    const update = (m: LiveResponse) => {
+      if (attempt === liveAttempt.current) setLiveSend((s) => s && { ...s, ...liveSendUpdate(m) });
+    };
+    const live = await attachLive(update).catch(() => null);
+    if (!live) return false;
+    setLiveSend({ code: formatLiveCode(live.roomId, live.secret), stage: LIVE_SETUP_STAGE, ...(live.last && liveSendUpdate(live.last)) });
+    cleanup.current = live.stop;
+    liveCancel.current = () => live.stop(true);
+    return true;
   };
 
   const startLiveReceive = (liveCode: string) => {
@@ -1153,6 +1170,8 @@ interface LiveSendState {
   /** Set when the live path failed; the file fallback is offered. */
   failed?: string;
 }
+
+const LIVE_SETUP_STAGE = 'Setting up the connection…';
 
 const LIVE_TIMEOUT_MESSAGE =
   "Couldn't connect the two computers. Some office networks block direct connections. Use the file transfer instead: it works with the same code.";

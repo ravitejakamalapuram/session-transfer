@@ -22,6 +22,11 @@ test('live transfer moves the session; the server never sees the secret or the p
     const liveCode = (await codeEl.textContent())!;
     await expect(a.popup.getByTestId('live-status')).toContainText('Waiting', { timeout: 15_000 });
 
+    // Closing and reopening the popup picks the running send back up, with the same code and status.
+    await a.popup.reload();
+    await expect(codeEl).toHaveText(liveCode, { timeout: 15_000 });
+    await expect(a.popup.getByTestId('live-status')).toContainText('Waiting');
+
     const r = await b.openPopup('ls=0&ss=0&idb=0&cache=0');
     await r.popup.getByTestId('receive-session-button').click();
     await r.popup.getByTestId('live-receive').locator('summary').click();
