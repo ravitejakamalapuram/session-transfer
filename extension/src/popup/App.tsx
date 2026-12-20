@@ -972,7 +972,11 @@ function Receive({
               className="input live-code"
               placeholder="abc234-ABCD-…"
               value={liveCode}
-              onChange={(e) => setLiveCode(e.target.value)}
+              onChange={(e) => {
+                setLiveCode(e.target.value);
+                const parsed = parseLiveCode(e.target.value);
+                if (parsed) setCode(parsed.secret);
+              }}
               data-testid="live-code-input"
               aria-label="Live code"
             />

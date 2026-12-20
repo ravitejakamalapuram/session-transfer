@@ -38,6 +38,8 @@ test('live transfer moves the session; the server never sees the secret or the p
     await r.popup.getByTestId('receive-session-button').click();
     await r.popup.getByTestId('live-receive').locator('summary').click();
     await r.popup.getByTestId('live-code-input').fill(liveCode);
+    // The live code's secret half also fills the transfer code, for the file fallback.
+    await expect(r.popup.getByTestId('code-input')).toHaveValue(liveCode.slice(7));
     await r.popup.getByTestId('live-connect-button').click();
     await expect(r.popup.getByTestId('import-session-button')).toBeVisible({ timeout: 60_000 });
     await expect(a.popup.getByTestId('live-done-button')).toBeVisible({ timeout: 15_000 });
