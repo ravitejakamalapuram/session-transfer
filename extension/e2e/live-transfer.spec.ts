@@ -66,3 +66,46 @@ test('live transfer moves the session; the server never sees the secret or the p
     await signal.close();
   }
 });
+
+// "Cancel and start over" on a recovered send must not land on a blank Home while tab detection
+// is still running or after it failed.
+test('leaving a recovered live send waits for or reports tab detection', async ({ h }) => {
+  const signal = await startSignal();
+  const startSend = async (popup: import('@playwright/test').Page) => {
+    await popup.getByTestId('more-options').locator('summary').click();
+    await popup.getByTestId('live-send-button').click();
+    await expect(popup.getByTestId('live-code')).toHaveText(/^[a-z2-7]{6}-/, { timeout: 30_000 });
+    await popup.evaluate(() => chrome.storage.session.remove('readyResult'));
+  };
+  const setDetect = (mode: 'fail' | 'hang' | 'real') =>
+    h.sw.evaluate((m) => {
+      const g = globalThis as unknown as { __query?: typeof chrome.tabs.query };
+      g.__query ??= chrome.tabs.query.bind(chrome.tabs);
+      (chrome.tabs as { query: unknown }).query =
+        m === 'fail' ? () => Promise.reject(new Error('no tabs')) : m === 'hang' ? () => new Promise(() => {}) : g.__query;
+    }, mode);
+  try {
+    const { popup } = await h.openPopup('ls=1&ss=0&idb=0&cache=0');
+    const fallback = popup.getByTestId('live-fallback-button');
+
+    await startSend(popup);
+    await setDetect('fail');
+    await popup.reload();
+    await expect(fallback).toHaveText('Cancel and start over', { timeout: 15_000 });
+    await fallback.click();
+    await expect(popup.getByTestId('error-message')).toBeVisible();
+
+    await setDetect('real');
+    await popup.reload();
+    await startSend(popup);
+    await setDetect('hang');
+    await popup.reload();
+    await expect(fallback).toHaveText('Cancel and start over', { timeout: 15_000 });
+    await fallback.click();
+    await expect(popup.getByText('Reading active tab…')).toBeVisible();
+    await expect(popup.getByTestId('live-send-button')).toHaveCount(0);
+  } finally {
+    await setDetect('real').catch(() => undefined);
+    await signal.close();
+  }
+});

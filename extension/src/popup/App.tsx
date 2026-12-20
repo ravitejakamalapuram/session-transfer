@@ -495,6 +495,9 @@ export default function App() {
     clearReadyResult();
   }, []);
 
+  // Home needs tab detection, which may still be running (or failed) after a recovered live send.
+  const homeView = (): View => (detect ? 'home' : detectFailed.current ? 'error' : 'loading');
+
   const reset = () => {
     endLive();
     cleanup.current?.();
@@ -503,8 +506,7 @@ export default function App() {
       window.close();
       return;
     }
-    // Home needs tab detection, which may still be running (or failed) after a recovered live send.
-    setView(detect ? 'home' : detectFailed.current ? 'error' : 'loading');
+    setView(homeView());
     setSummary(null);
     setMismatch(null);
     setConflict(null);
@@ -613,7 +615,7 @@ export default function App() {
             onFallback={() => {
               endLive();
               cleanup.current?.();
-              setView(fileUsable ? 'ready' : 'home');
+              setView(fileUsable ? 'ready' : homeView());
             }}
             onDone={finishTransfer}
           />
