@@ -11,6 +11,8 @@ const ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 const GATHER_MS = 5000;
 const CONNECT_MS = 20_000;
 const HIGH_WATER = 1024 * 1024;
+/** How long a finished send's outcome waits for a popup: the 5 minutes a package is accepted for. */
+const RESULT_KEEP_MS = 5 * 60_000;
 
 function gathered(pc: RTCPeerConnection): Promise<void> {
   if (pc.iceGatheringState === 'complete') return Promise.resolve();
@@ -142,19 +144,72 @@ async function runReceive(req: Extract<LiveRequest, { type: 'receive' }>, post: 
   }
 }
 
+/**
+ * The one live operation in progress. A send outlives the popup that started it, so a reopened
+ * popup can attach to see its status and cancel it. A receive ends with its popup, since only that
+ * popup can use the package.
+ */
+interface Active {
+  kind: 'send' | 'receive';
+  roomId: string;
+  secret: string;
+  abort: AbortController;
+  /** The popup reporting this operation; null while none is open. */
+  port: chrome.runtime.Port | null;
+  /** The last message, so a popup that attaches sees where the send is (or how it ended). */
+  last?: LiveResponse;
+}
+let active: Active | null = null;
+
+function start(req: Extract<LiveRequest, { type: 'send' | 'receive' }>, port: chrome.runtime.Port) {
+  // Only one transfer runs at a time, so a send left running cannot outlive a new one. A popup or
+  // Receive tab still showing a running one is told it stopped; a finished one is left as it ended.
+  if (active && (!active.last || active.last.type === 'status')) {
+    active.port?.postMessage({ type: 'error', message: 'Another live transfer started, so this one stopped.' } satisfies LiveResponse);
+    active.abort.abort();
+  }
+  const op: Active = { kind: req.type, roomId: req.roomId, secret: req.secret, abort: new AbortController(), port };
+  active = op;
+  const post = (m: LiveResponse) => {
+    if (active !== op) return;
+    op.last = m;
+    op.port?.postMessage(m);
+    if (m.type === 'status') return;
+    // A receive's popup takes its package now. A send's outcome stays until the popup leaves it
+    // (Done or the file fallback cancels it), so a popup that closes first still sees it on reopen,
+    // but no longer than a package is accepted for.
+    if (op.kind === 'receive') active = null;
+    else setTimeout(() => active === op && (active = null), RESULT_KEEP_MS);
+  };
+  const run = req.type === 'send' ? runSend(req, post, op.abort.signal) : runReceive(req, post, op.abort.signal);
+  run.catch((e: Error) => op.abort.signal.aborted || post({ type: 'error', message: e.message }));
+}
+
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== LIVE_PORT_NAME) return;
-  let open = true;
-  port.onDisconnect.addListener(() => (open = false));
-  // The sender keeps going after the popup closes; it just stops reporting.
-  const post = (m: LiveResponse) => open && port.postMessage(m);
-  const abort = new AbortController();
+  port.onDisconnect.addListener(() => {
+    if (active?.port !== port) return;
+    active.port = null;
+    if (active.kind === 'receive') {
+      active.abort.abort();
+      active = null;
+    }
+  });
   port.onMessage.addListener((req: LiveRequest) => {
     if (req.type === 'cancel') {
-      abort.abort();
-      return post({ type: 'cancelled' });
+      // Only the popup reporting the operation can stop it, so a late cancel cannot stop a newer one.
+      if (active?.port === port) {
+        active.abort.abort();
+        active = null;
+      }
+      return port.postMessage({ type: 'cancelled' } satisfies LiveResponse);
     }
-    const run = req.type === 'send' ? runSend(req, post, abort.signal) : runReceive(req, post, abort.signal);
-    run.catch((e: Error) => abort.signal.aborted || post({ type: 'error', message: e.message }));
+    if (req.type === 'attach') {
+      const op = active;
+      if (op?.kind !== 'send') return port.postMessage({ type: 'idle' } satisfies LiveResponse);
+      op.port = port;
+      return port.postMessage({ type: 'active', roomId: op.roomId, secret: op.secret, last: op.last } satisfies LiveResponse);
+    }
+    start(req, port);
   });
 });

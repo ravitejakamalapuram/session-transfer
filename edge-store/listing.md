@@ -44,13 +44,19 @@ means an Edge-specific manifest (a build flavor), which this repo does not have 
 - **Host permissions (http/https)**: The product's purpose is transferring sessions for any website the user is logged into, so a fixed host list is impossible. Access is on-demand (user clicks the toolbar action), page scripting is limited to the selected origin, cookie reads also cover up to 5 host names the user adds under More options, and restore targets the package's own origin: encrypted packages bind that origin as AEAD authenticated data, while plain ("Skip the code") packages have no tamper detection and rely on an extension-side origin check.
 
 **Are you using remote code?** No, I am not using remote code. (All scripts are bundled into the
-package at build time, and the extension contacts no servers.)
+package at build time. The only servers it contacts are used by the optional live transfer: the
+signalling server, which receives connection details, and Cloudflare's public STUN server
+(stun.cloudflare.com), which sees the browser's IP address. Neither sends code.)
 
 **Data usage**: tick **Authentication information** (cookies and site storage are read for the
-site the user selects, only when they click Transfer, and stored only in the package they
-download). Leave every other category unticked. This matches the Chrome Web Store disclosure in
-CHROMEWEBSTORE.md section 4: local-only handling is still declared, but nothing is sent to the
-developer or any third party. Then tick each certification checkbox, which matches PRIVACY.md.
+site the user selects, only when they click Transfer or Send to another computer. They are stored
+only in the package the user downloads, or sent encrypted straight to the other browser by the live
+transfer without a download, and the short-lived ready result stays in session storage while the
+popup is closed). The optional live transfer sends IP addresses, user agents and connection details (SDP)
+to the developer's signalling server, so do not declare the extension local-only: check whether IP
+address falls under a Location or personally identifiable information category on the day, and
+answer the same way as the Chrome Web Store Privacy tab (CHROMEWEBSTORE.md section 4). Then tick
+each certification checkbox, which matches PRIVACY.md.
 
 **Privacy Policy URL**: https://ravitejakamalapuram.github.io/session-transfer.html
 
@@ -65,7 +71,7 @@ between the lines:
 
 Start your tests already logged in: Session Transfer copies a logged-in website session (cookies, localStorage, sessionStorage, IndexedDB and Cache Storage) to another browser profile or computer, or saves a site's login as a Playwright storageState file for automated tests.
 
-No servers, no account, no analytics: the extension makes no network requests. Privacy policy: https://ravitejakamalapuram.github.io/session-transfer.html
+No account, no analytics. Copy and file transfer make no network requests. The optional live transfer pairs the two browsers through a signalling server that sees their IP addresses, user agents and connection details (SDP), never the session or the code. Privacy policy: https://ravitejakamalapuram.github.io/session-transfer.html
 
 FOR QA AND TESTERS
 • "Export for Playwright" (under More options) saves the current site's cookies, plus cookies from any extra sign-in sites you list under More options (except partitioned CHIPS cookies), and the current site's localStorage as a plain (unencrypted) Playwright storageState .json file, so automated tests can start already logged in. sessionStorage and IndexedDB are not included, and the file holds live logins.
@@ -124,7 +130,7 @@ The screenshots show the popup as rendered in Chromium; nothing in them names Ch
 
 Paste into **Notes for certification** on the submit page:
 
-> Session Transfer moves one website's session (cookies, localStorage, sessionStorage, IndexedDB, Cache Storage) between browser profiles, and can export a Playwright storageState file for test automation. It makes no network requests and needs no account or test credentials of ours.
+> Session Transfer moves one website's session (cookies, localStorage, sessionStorage, IndexedDB, Cache Storage) between browser profiles, and can export a Playwright storageState file for test automation. Copy and file transfer make no network requests; the optional live transfer only exchanges connection details through a signalling server. It needs no account or test credentials of ours.
 >
 > To test: (1) In Edge profile A, sign in to any site (for example github.com) and open it in the active tab. (2) Click the toolbar icon, leave "Skip the code" unchecked, press "Transfer Session", then download the package and note the transfer code shown. (3) In Edge profile B (or another computer) with the extension installed, open the same site, click the icon, press "Receive Session", load the package, enter the code and press "Import Session". The page reloads signed in and the popup shows a verification report. Packages expire 5 minutes after export, so do step 3 within 5 minutes.
 >

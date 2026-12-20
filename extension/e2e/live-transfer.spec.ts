@@ -22,12 +22,29 @@ test('live transfer moves the session; the server never sees the secret or the p
     const liveCode = (await codeEl.textContent())!;
     await expect(a.popup.getByTestId('live-status')).toContainText('Waiting', { timeout: 15_000 });
 
+    // Closing and reopening the popup picks the running send back up, with the same code and status.
+    await a.popup.reload();
+    await expect(codeEl).toHaveText(liveCode, { timeout: 15_000 });
+    await expect(a.popup.getByTestId('live-status')).toContainText('Waiting');
+    // It comes back even when the saved Ready result is gone (a failed write or an expired result).
+    await a.popup.evaluate(() => chrome.storage.session.remove('readyResult'));
+    await a.popup.reload();
+    await expect(codeEl).toHaveText(liveCode, { timeout: 15_000 });
+    await expect(a.popup.getByTestId('live-status')).toContainText('Waiting');
+    // With no export left there is no file to fall back to, so the button says so.
+    await expect(a.popup.getByTestId('live-fallback-button')).toHaveText('Cancel and start over');
+
     const r = await b.openPopup('ls=0&ss=0&idb=0&cache=0');
     await r.popup.getByTestId('receive-session-button').click();
     await r.popup.getByTestId('live-receive').locator('summary').click();
     await r.popup.getByTestId('live-code-input').fill(liveCode);
+    // The live code's secret half also fills the transfer code, for the file fallback.
+    await expect(r.popup.getByTestId('code-input')).toHaveValue(liveCode.slice(7));
     await r.popup.getByTestId('live-connect-button').click();
     await expect(r.popup.getByTestId('import-session-button')).toBeVisible({ timeout: 60_000 });
+    await expect(a.popup.getByTestId('live-done-button')).toBeVisible({ timeout: 15_000 });
+    // The outcome survives a reopen until the user leaves it.
+    await a.popup.reload();
     await expect(a.popup.getByTestId('live-done-button')).toBeVisible({ timeout: 15_000 });
 
     await r.popup.getByTestId('import-session-button').click();
@@ -48,6 +65,49 @@ test('live transfer moves the session; the server never sees the secret or the p
     expect(seen).not.toContain(marker);
     expect(signal.requests.filter((x) => x.startsWith('PUT')).length).toBe(2);
   } finally {
+    await signal.close();
+  }
+});
+
+// "Cancel and start over" on a recovered send must not land on a blank Home while tab detection
+// is still running or after it failed.
+test('leaving a recovered live send waits for or reports tab detection', async ({ h }) => {
+  const signal = await startSignal();
+  const startSend = async (popup: import('@playwright/test').Page) => {
+    await popup.getByTestId('more-options').locator('summary').click();
+    await popup.getByTestId('live-send-button').click();
+    await expect(popup.getByTestId('live-code')).toHaveText(/^[a-z2-7]{6}-/, { timeout: 30_000 });
+    await popup.evaluate(() => chrome.storage.session.remove('readyResult'));
+  };
+  const setDetect = (mode: 'fail' | 'hang' | 'real') =>
+    h.sw.evaluate((m) => {
+      const g = globalThis as unknown as { __query?: typeof chrome.tabs.query };
+      g.__query ??= chrome.tabs.query.bind(chrome.tabs);
+      (chrome.tabs as { query: unknown }).query =
+        m === 'fail' ? () => Promise.reject(new Error('no tabs')) : m === 'hang' ? () => new Promise(() => {}) : g.__query;
+    }, mode);
+  try {
+    const { popup } = await h.openPopup('ls=1&ss=0&idb=0&cache=0');
+    const fallback = popup.getByTestId('live-fallback-button');
+
+    await startSend(popup);
+    await setDetect('fail');
+    await popup.reload();
+    await expect(fallback).toHaveText('Cancel and start over', { timeout: 15_000 });
+    await fallback.click();
+    await expect(popup.getByTestId('error-message')).toBeVisible();
+
+    await setDetect('real');
+    await popup.reload();
+    await startSend(popup);
+    await setDetect('hang');
+    await popup.reload();
+    await expect(fallback).toHaveText('Cancel and start over', { timeout: 15_000 });
+    await fallback.click();
+    await expect(popup.getByText('Reading active tab…')).toBeVisible();
+    await expect(popup.getByTestId('live-send-button')).toHaveCount(0);
+  } finally {
+    await setDetect('real').catch(() => undefined);
     await signal.close();
   }
 });

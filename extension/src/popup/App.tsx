@@ -24,7 +24,7 @@ import {
 import { DetectInfo, LiveResponse, OpResponse } from '../core/messages';
 import { formatLiveCode, generateRoomId, LIVE_MAX_CHARS, parseLiveCode } from '../core/live';
 import { SIGNAL_URL } from '../core/signal-client';
-import { runLive } from './live-port';
+import { attachLive, runLive } from './live-port';
 
 type View =
   | 'loading'
@@ -142,6 +142,8 @@ export default function App() {
   // Bumped whenever a live transfer starts or the user leaves one, so a stale one cannot touch the UI.
   const liveAttempt = useRef(0);
   const liveCancel = useRef<(() => void) | null>(null);
+  // Set when tab detection failed, so leaving a recovered live send shows that error, not Home.
+  const detectFailed = useRef(false);
   const endLive = () => {
     liveAttempt.current++;
     liveCancel.current?.();
@@ -152,7 +154,7 @@ export default function App() {
   useEffect(() => {
     let stop: (() => void) | undefined;
     let cancelled = false;
-    Promise.all([loadDraft(), IS_RECEIVE_TAB ? null : loadReadyResult(), loadRequireCode()]).then(([draft, ready, req]) => {
+    Promise.all([loadDraft(), IS_RECEIVE_TAB ? null : loadReadyResult(), loadRequireCode()]).then(async ([draft, ready, req]) => {
       if (cancelled) return;
       setRequireCode(req);
       if (ready) {
@@ -168,13 +170,22 @@ export default function App() {
         setView('receive');
         return;
       }
+      // A live send keeps running after the popup closes, so pick it up again (even if the Ready
+      // result was lost or expired, so it can still be seen and cancelled).
+      const live = await resumeLiveSend();
+      if (cancelled) return;
+      // Show the recovered send at once; tab detection must not then replace the user's screen.
+      if (live) setView('live-send');
       stop = runOp({ type: 'detect' }, (msg) => {
+        // After a recovered send, only a user who already left it for Home (now Loading) moves on.
         if (msg.type === 'detected') {
           setDetect(msg.info);
-          setView(ready ? 'ready' : draft ? 'receive' : 'home');
+          if (!live) setView(ready ? 'ready' : draft ? 'receive' : 'home');
+          else setView((v) => (v === 'loading' ? 'home' : v));
         } else if (msg.type === 'error') {
+          detectFailed.current = true;
           setErrorMsg(msg.message);
-          setView('error');
+          setView((v) => (!live || v === 'loading' ? 'error' : v));
         }
       });
     });
@@ -192,6 +203,20 @@ export default function App() {
   useEffect(() => {
     if ((view === 'ready' || view === 'live-send') && collected) saveReadyResult({ collected, saved });
   }, [view, collected, saved]);
+
+  // The live screen offers the file only while the export is still accepted; re-render at expiry.
+  const fileUsable = !!collected && Date.now() < collected.pkg.expiresAt;
+  const [, setExpiryTick] = useState(0);
+  useEffect(() => {
+    if (view !== 'live-send' || !collected) return;
+    const ms = collected.pkg.expiresAt - Date.now();
+    if (ms <= 0) {
+      setExpiryTick((n) => n + 1);
+      return;
+    }
+    const t = setTimeout(() => setExpiryTick((n) => n + 1), ms);
+    return () => clearTimeout(t);
+  }, [view, collected]);
 
   const toError = (m: string, onRetry: (() => void) | null = null, fromReceive = false) => {
     setErrorMsg(m);
@@ -274,7 +299,7 @@ export default function App() {
     }
     const liveCode = formatLiveCode(generateRoomId(), secret);
     const { roomId } = parseLiveCode(liveCode)!;
-    setLiveSend({ code: liveCode, stage: 'Setting up the connection…' });
+    setLiveSend({ code: liveCode, stage: LIVE_SETUP_STAGE });
     setView('live-send');
     const attempt = ++liveAttempt.current;
     const update = (m: LiveResponse) => {
@@ -287,6 +312,20 @@ export default function App() {
         liveCancel.current = () => stop(true);
       })
       .catch((e: Error) => update({ type: 'error', message: e.message }));
+  };
+
+  // Shows a send that is still running in the offscreen document, with its code, status and cancel.
+  const resumeLiveSend = async (): Promise<boolean> => {
+    const attempt = ++liveAttempt.current;
+    const update = (m: LiveResponse) => {
+      if (attempt === liveAttempt.current) setLiveSend((s) => s && { ...s, ...liveSendUpdate(m) });
+    };
+    const live = await attachLive(update).catch(() => null);
+    if (!live) return false;
+    setLiveSend({ code: formatLiveCode(live.roomId, live.secret), stage: LIVE_SETUP_STAGE, ...(live.last && liveSendUpdate(live.last)) });
+    cleanup.current = live.stop;
+    liveCancel.current = () => live.stop(true);
+    return true;
   };
 
   const startLiveReceive = (liveCode: string) => {
@@ -456,6 +495,9 @@ export default function App() {
     clearReadyResult();
   }, []);
 
+  // Home needs tab detection, which may still be running (or failed) after a recovered live send.
+  const homeView = (): View => (detect ? 'home' : detectFailed.current ? 'error' : 'loading');
+
   const reset = () => {
     endLive();
     cleanup.current?.();
@@ -464,7 +506,7 @@ export default function App() {
       window.close();
       return;
     }
-    setView('home');
+    setView(homeView());
     setSummary(null);
     setMismatch(null);
     setConflict(null);
@@ -568,11 +610,12 @@ export default function App() {
         {view === 'live-send' && liveSend && (
           <LiveSend
             state={liveSend}
+            hasFile={fileUsable}
             onCopy={() => navigator.clipboard.writeText(liveSend.code).then(() => setLiveSend((s) => s && { ...s, copied: true }), () => undefined)}
             onFallback={() => {
               endLive();
               cleanup.current?.();
-              setView('ready');
+              setView(fileUsable ? 'ready' : homeView());
             }}
             onDone={finishTransfer}
           />
@@ -899,15 +942,22 @@ function Receive({
 
   // Route pasted content to the right field: people often paste the code into the
   // package box, or the package into the code box.
+  // A live code also fills the transfer code (its secret half), so the file fallback works with it.
+  const takeLiveCode = (v: string) => {
+    const parsed = parseLiveCode(v);
+    if (!parsed) return false;
+    if (onLiveReceive) setLiveCode(v.trim());
+    setCode(parsed.secret);
+    return true;
+  };
   const onPackageChange = (v: string) => {
-    if (onLiveReceive && parseLiveCode(v)) setLiveCode(v.trim());
-    else if (CODE_PATTERN.test(v.trim())) setCode(v.trim());
+    if (takeLiveCode(v)) return;
+    if (CODE_PATTERN.test(v.trim())) setCode(v.trim());
     else setPackageText(v);
   };
   const onCodeChange = (v: string) => {
     if (v.trim().startsWith('{')) setPackageText(v.trim());
-    else if (onLiveReceive && parseLiveCode(v)) setLiveCode(v.trim());
-    else setCode(v);
+    else if (!takeLiveCode(v)) setCode(v);
   };
 
   return (
@@ -922,7 +972,11 @@ function Receive({
               className="input live-code"
               placeholder="abc234-ABCD-…"
               value={liveCode}
-              onChange={(e) => setLiveCode(e.target.value)}
+              onChange={(e) => {
+                setLiveCode(e.target.value);
+                const parsed = parseLiveCode(e.target.value);
+                if (parsed) setCode(parsed.secret);
+              }}
               data-testid="live-code-input"
               aria-label="Live code"
             />
@@ -1154,6 +1208,8 @@ interface LiveSendState {
   failed?: string;
 }
 
+const LIVE_SETUP_STAGE = 'Setting up the connection…';
+
 const LIVE_TIMEOUT_MESSAGE =
   "Couldn't connect the two computers. Some office networks block direct connections. Use the file transfer instead: it works with the same code.";
 
@@ -1179,7 +1235,21 @@ function liveSendUpdate(m: LiveResponse): Partial<LiveSendState> {
   }
 }
 
-function LiveSend({ state, onCopy, onFallback, onDone }: { state: LiveSendState; onCopy: () => void; onFallback: () => void; onDone: () => void }) {
+function LiveSend({
+  state,
+  hasFile,
+  onCopy,
+  onFallback,
+  onDone,
+}: {
+  state: LiveSendState;
+  /** False when the export is gone or expired, so there is no file to fall back to. */
+  hasFile: boolean;
+  onCopy: () => void;
+  onFallback: () => void;
+  onDone: () => void;
+}) {
+  const fallbackLabel = hasFile ? 'Use the file instead' : 'Cancel and start over';
   return (
     <div className="gap fade-in" data-testid="live-send">
       <div className="section-title">Send to another computer (beta)</div>
@@ -1197,9 +1267,10 @@ function LiveSend({ state, onCopy, onFallback, onDone }: { state: LiveSendState;
         <>
           <div className="callout warn" data-testid="live-failed" role="alert">
             {state.failed}
+            {!hasFile && ' This export has expired, so start over to get a new code.'}
           </div>
           <Button testid="live-fallback-button" onClick={onFallback}>
-            Use the file instead
+            {fallbackLabel}
           </Button>
         </>
       ) : (
@@ -1214,7 +1285,7 @@ function LiveSend({ state, onCopy, onFallback, onDone }: { state: LiveSendState;
       ) : (
         !state.failed && (
           <Button testid="live-fallback-button" variant="ghost" onClick={onFallback}>
-            Use the file instead
+            {fallbackLabel}
           </Button>
         )
       )}

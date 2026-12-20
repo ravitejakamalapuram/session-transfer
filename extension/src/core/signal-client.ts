@@ -2,10 +2,10 @@
 // the live code's secret is never passed in, so it cannot end up in a request.
 
 /**
- * The deployed Worker. Empty until the owner runs the signal-deploy workflow and fills it in;
- * while empty, the popup hides "Send to another computer". e2e builds point it at a local server.
+ * The deployed Worker (signal-deploy workflow). Clearing it hides "Send to another computer".
+ * e2e builds point it at a local server.
  */
-export const SIGNAL_URL: string = import.meta.env?.VITE_SIGNAL_URL || '';
+export const SIGNAL_URL: string = import.meta.env?.VITE_SIGNAL_URL || 'https://session-transfer-signal.echokit-rk.workers.dev';
 
 export type Fetch = typeof fetch;
 
@@ -35,9 +35,22 @@ export class SignalClient {
   async wait(kind: 'offer' | 'answer', deadline: number, signal?: AbortSignal, pollMs = POLL_MS): Promise<string | null> {
     while (Date.now() < deadline) {
       if (signal?.aborted) return null;
-      const res = await this.fetcher(this.url(kind), { method: 'GET', signal });
-      if (res.ok) return res.text();
-      if (res.status !== 404) throw new SignalError(`The signalling server refused the request (${res.status}).`);
+      // Each poll is cut off at the deadline too, so a stalled request or body cannot hang the caller.
+      const ctl = new AbortController();
+      const onAbort = () => ctl.abort();
+      signal?.addEventListener('abort', onAbort, { once: true });
+      const timer = setTimeout(onAbort, Math.max(0, deadline - Date.now()));
+      try {
+        const res = await this.fetcher(this.url(kind), { method: 'GET', signal: ctl.signal });
+        if (res.ok) return await res.text();
+        if (res.status !== 404) throw new SignalError(`The signalling server refused the request (${res.status}).`);
+      } catch (e) {
+        if (ctl.signal.aborted) return null;
+        throw e;
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+      }
       await new Promise((r) => setTimeout(r, pollMs));
     }
     return null;
