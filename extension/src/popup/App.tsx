@@ -172,11 +172,13 @@ export default function App() {
       // result was lost or expired, so it can still be seen and cancelled).
       const live = await resumeLiveSend();
       if (cancelled) return;
+      // Show the recovered send at once; tab detection must not then replace the user's screen.
+      if (live) setView('live-send');
       stop = runOp({ type: 'detect' }, (msg) => {
         if (msg.type === 'detected') {
           setDetect(msg.info);
-          setView(live ? 'live-send' : ready ? 'ready' : draft ? 'receive' : 'home');
-        } else if (msg.type === 'error') {
+          if (!live) setView(ready ? 'ready' : draft ? 'receive' : 'home');
+        } else if (msg.type === 'error' && !live) {
           setErrorMsg(msg.message);
           setView('error');
         }
@@ -203,7 +205,10 @@ export default function App() {
   useEffect(() => {
     if (view !== 'live-send' || !collected) return;
     const ms = collected.pkg.expiresAt - Date.now();
-    if (ms <= 0) return;
+    if (ms <= 0) {
+      setExpiryTick((n) => n + 1);
+      return;
+    }
     const t = setTimeout(() => setExpiryTick((n) => n + 1), ms);
     return () => clearTimeout(t);
   }, [view, collected]);
@@ -929,15 +934,22 @@ function Receive({
 
   // Route pasted content to the right field: people often paste the code into the
   // package box, or the package into the code box.
+  // A live code also fills the transfer code (its secret half), so the file fallback works with it.
+  const takeLiveCode = (v: string) => {
+    const parsed = parseLiveCode(v);
+    if (!parsed) return false;
+    if (onLiveReceive) setLiveCode(v.trim());
+    setCode(parsed.secret);
+    return true;
+  };
   const onPackageChange = (v: string) => {
-    if (onLiveReceive && parseLiveCode(v)) setLiveCode(v.trim());
-    else if (CODE_PATTERN.test(v.trim())) setCode(v.trim());
+    if (takeLiveCode(v)) return;
+    if (CODE_PATTERN.test(v.trim())) setCode(v.trim());
     else setPackageText(v);
   };
   const onCodeChange = (v: string) => {
     if (v.trim().startsWith('{')) setPackageText(v.trim());
-    else if (onLiveReceive && parseLiveCode(v)) setLiveCode(v.trim());
-    else setCode(v);
+    else if (!takeLiveCode(v)) setCode(v);
   };
 
   return (
