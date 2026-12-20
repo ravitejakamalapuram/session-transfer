@@ -142,6 +142,8 @@ export default function App() {
   // Bumped whenever a live transfer starts or the user leaves one, so a stale one cannot touch the UI.
   const liveAttempt = useRef(0);
   const liveCancel = useRef<(() => void) | null>(null);
+  // Set when tab detection failed, so leaving a recovered live send shows that error, not Home.
+  const detectFailed = useRef(false);
   const endLive = () => {
     liveAttempt.current++;
     liveCancel.current?.();
@@ -175,12 +177,15 @@ export default function App() {
       // Show the recovered send at once; tab detection must not then replace the user's screen.
       if (live) setView('live-send');
       stop = runOp({ type: 'detect' }, (msg) => {
+        // After a recovered send, only a user who already left it for Home (now Loading) moves on.
         if (msg.type === 'detected') {
           setDetect(msg.info);
           if (!live) setView(ready ? 'ready' : draft ? 'receive' : 'home');
-        } else if (msg.type === 'error' && !live) {
+          else setView((v) => (v === 'loading' ? 'home' : v));
+        } else if (msg.type === 'error') {
+          detectFailed.current = true;
           setErrorMsg(msg.message);
-          setView('error');
+          setView((v) => (!live || v === 'loading' ? 'error' : v));
         }
       });
     });
@@ -498,7 +503,8 @@ export default function App() {
       window.close();
       return;
     }
-    setView('home');
+    // Home needs tab detection, which may still be running (or failed) after a recovered live send.
+    setView(detect ? 'home' : detectFailed.current ? 'error' : 'loading');
     setSummary(null);
     setMismatch(null);
     setConflict(null);
