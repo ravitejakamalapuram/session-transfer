@@ -36,7 +36,7 @@ async function underFixedHost(real: string, h: Harness) {
 
 /** Hide what changes per run (version footer, times, countdowns) and keep it hidden across re-renders. */
 async function steady(popup: Page) {
-  await popup.addStyleTag({ content: '.footer .lock:last-child{display:none} *{animation:none!important;transition:none!important}' });
+  await popup.addStyleTag({ content: '.footer>span{display:none} *{animation:none!important;transition:none!important}' });
   await popup.evaluate(() => {
     const fix = () => {
       const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -46,7 +46,7 @@ async function steady(popup: Page) {
           .replace(/\d\d?:\d\d ?[AP]M/g, '10:05 AM')
           .replace(/(^|[^\d:])\d:\d\d(?![\d:])/g, (_m, p) => p + '5:00')
           .replace(/expires in [\dms ]+/g, 'expires in 5m')
-          .replace(/Created [^·]*·/, 'Created just now ·');
+          .replace(/\d+[sm] ago/g, 'just now');
         if (f !== t) n.nodeValue = f;
       }
     };
@@ -88,7 +88,10 @@ test('regenerate the four store screenshots from the real popup', async ({ h, b 
 
   const stage = await h.context.newPage();
   const png = {} as Record<keyof typeof SHOTS, Buffer>;
-  const shoot = async (popup: Page) => popup.locator('#root').screenshot({ animations: 'disabled' });
+  const shoot = async (popup: Page) => {
+    await popup.mouse.move(0, 0); // a hover left by the last click would change the picture
+    return popup.locator('#root').screenshot({ animations: 'disabled' });
+  };
 
   const a = await h.openPopup(SEED);
   await steady(a.popup);
@@ -113,11 +116,12 @@ test('regenerate the four store screenshots from the real popup', async ({ h, b 
   await expect(r.popup.getByTestId('import-session-button')).toBeVisible({ timeout: 30_000 });
   png.receive = await shoot(r.popup);
 
+  // Already asked: keeps the one-time review ask out of the listing shot without a late re-layout.
+  await r.popup.evaluate(() => chrome.storage.local.set({ 'reviewAsk.asked': true }));
   await r.popup.getByTestId('import-session-button').click();
   await r.popup.getByTestId('conflict-replace').click();
   await r.popup.getByTestId('conflict-continue-button').click();
   await expect(r.popup.getByTestId('verification-status')).toContainText('Passed', { timeout: 30_000 });
-  await r.popup.getByTestId('review-ask-dismiss').click(); // keep the one-time review ask out of the listing shot
   png.restored = await shoot(r.popup);
 
   for (const name of Object.keys(SHOTS) as (keyof typeof SHOTS)[]) await frame(stage, name, png[name]);
