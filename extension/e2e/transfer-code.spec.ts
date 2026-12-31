@@ -129,6 +129,7 @@ test('4. code (default): two-step screen, code asked, wrong code writes nothing,
   const value = MARKER();
   await mark(a.site, value);
   await exportSession(a.popup);
+  await expect(a.popup.getByTestId('need-both')).toBeVisible();
   const code = (await a.popup.getByTestId('transfer-code').innerText()).trim();
   expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
   await a.popup.getByTestId('copy-package-button').click();

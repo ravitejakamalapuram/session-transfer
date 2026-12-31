@@ -956,6 +956,9 @@ function Receive({
   return (
     <div className="gap fade-in">
       <div className="section-title">Receive session</div>
+      <div className="callout info" data-testid="receive-needs">
+        You need {onLiveReceive && <><b>a live code</b>, or </>}<b>the package file</b> (plus its transfer code, if it has one).
+      </div>
 
       {onLiveReceive && (
         <details className="more" data-testid="live-receive" open={!!liveCode || !!liveStage}>
@@ -982,6 +985,7 @@ function Receive({
                 'Connect'
               )}
             </Button>
+            {parseLiveCode(liveCode) && <div className="hint">That's all you need. No file.</div>}
           </div>
         </details>
       )}
@@ -1245,7 +1249,8 @@ function LiveSend({
     <div className="gap fade-in" data-testid="live-send">
       <div className="section-title">Send to another computer (beta)</div>
       <div className="hint">
-        Paste this under Receive Session on the other computer. Send it privately: anyone with it can take the login.
+        The other computer <b>only needs this code</b>: paste it under Receive Session. Send it privately, because
+        anyone with it can take the login.
       </div>
       <div className="step-code live-code" data-testid="live-code">
         {state.code}

@@ -74,7 +74,7 @@ describe('Ready screen states', () => {
     assert.ok(html.includes('② Transfer code'));
     assert.ok(html.indexOf('① Session package') < html.indexOf('② Transfer code'));
     assert.ok(html.includes('ABC7-K9P2-WXYZ'));
-    assert.match(html, /You need both\./);
+    assert.match(html, /needs <b>both<\/b> of these/);
     assert.match(html, /Expires in [45]:\d\d/);
     assert.ok(html.includes('not saved'));
     assert.ok(html.includes('not copied'));
@@ -122,7 +122,7 @@ describe('Ready screen, default mode (key inside the package, no code)', () => {
     assert.ok(h.includes('Session ready'));
     assert.ok(!h.includes('transfer-code'));
     assert.ok(!h.includes('Transfer code'));
-    assert.ok(!h.includes('need both'));
+    assert.ok(!h.includes('of these'));
     const buttons = [...h.matchAll(/data-testid="([^"]+-button)"/g)].map((m) => m[1]).sort();
     assert.deepEqual(buttons, ['copy-package-button', 'download-package-button', 'transfer-done-button']);
   });

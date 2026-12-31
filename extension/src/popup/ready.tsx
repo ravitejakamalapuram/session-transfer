@@ -190,6 +190,10 @@ export function Ready({
         </>
       ) : (
         <>
+          <div className="callout info" data-testid="need-both">
+            The other browser needs <b>both</b> of these:
+          </div>
+
           <div className={`step ${saved.package ? 'done' : ''}`} data-testid="step-package">
             <div className="step-head">
               <span className="step-title">① Session package</span>
@@ -230,7 +234,7 @@ export function Ready({
         {embedded ? (
           <>On the other browser: <b>Receive Session</b>.</>
         ) : (
-          <>You need both. Send them separately, then choose <b>Receive Session</b> there.</>
+          <>Send them separately, then choose <b>Receive Session</b> there.</>
         )}
       </div>
 
