@@ -18,9 +18,9 @@ async function openMore(popup: Page) {
 }
 /** Exports a plain package ("Skip the code"), so the tests can read the payload. */
 async function exportAndCopy(popup: Page): Promise<string> {
-  await popup.getByTestId('skip-code-checkbox').check();
   await popup.getByTestId('transfer-session-button').click();
-  await expect(popup.getByTestId('transfer-done-button')).toBeVisible({ timeout: 30_000 });
+  await popup.getByTestId('mode-plain').click();
+  await expect(popup.getByTestId('embedded-warning')).toBeVisible({ timeout: 30_000 });
   await popup.getByTestId('copy-package-button').click();
   return popup.evaluate(() => navigator.clipboard.readText());
 }

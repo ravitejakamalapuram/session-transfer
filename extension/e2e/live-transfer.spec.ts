@@ -15,8 +15,8 @@ test('live transfer moves the session; the server never sees the secret or the p
     const marker = `marker-${Math.random().toString(36).slice(2)}`;
     await a.site.evaluate((v) => localStorage.setItem('marker', v), marker);
 
-    await a.popup.getByTestId('more-options').locator('summary').click();
-    await a.popup.getByTestId('live-send-button').click();
+    await a.popup.getByTestId('transfer-session-button').click();
+    await a.popup.getByTestId('mode-live').click();
     const codeEl = a.popup.getByTestId('live-code');
     await expect(codeEl).toHaveText(/^[a-z2-7]{6}(-[A-Z2-9]{4}){7}$/, { timeout: 30_000 });
     const liveCode = (await codeEl.textContent())!;
@@ -36,10 +36,14 @@ test('live transfer moves the session; the server never sees the secret or the p
 
     const r = await b.openPopup('ls=0&ss=0&idb=0&cache=0');
     await r.popup.getByTestId('receive-session-button').click();
-    await r.popup.getByTestId('live-receive').locator('summary').click();
-    await r.popup.getByTestId('live-code-input').fill(liveCode);
-    // The live code's secret half also fills the transfer code, for the file fallback.
-    await expect(r.popup.getByTestId('code-input')).toHaveValue(liveCode.slice(7));
+    // Typed key by key, so the box holds a growing prefix until the code is complete.
+    await r.popup.getByTestId('package-textarea').pressSequentially(liveCode);
+    // A live code hides the file fields; "Change" brings them back.
+    await expect(r.popup.getByTestId('package-textarea')).toHaveCount(0);
+    await r.popup.getByTestId('live-change-button').click();
+    await expect(r.popup.getByTestId('package-textarea')).toHaveValue('');
+    await expect(r.popup.getByTestId('inspect-button')).toHaveCount(0);
+    await r.popup.getByTestId('package-textarea').fill(liveCode);
     await r.popup.getByTestId('live-connect-button').click();
     await expect(r.popup.getByTestId('import-session-button')).toBeVisible({ timeout: 60_000 });
     await expect(a.popup.getByTestId('live-done-button')).toBeVisible({ timeout: 15_000 });
@@ -74,8 +78,8 @@ test('live transfer moves the session; the server never sees the secret or the p
 test('leaving a recovered live send waits for or reports tab detection', async ({ h }) => {
   const signal = await startSignal();
   const startSend = async (popup: import('@playwright/test').Page) => {
-    await popup.getByTestId('more-options').locator('summary').click();
-    await popup.getByTestId('live-send-button').click();
+    await popup.getByTestId('transfer-session-button').click();
+    await popup.getByTestId('mode-live').click();
     await expect(popup.getByTestId('live-code')).toHaveText(/^[a-z2-7]{6}-/, { timeout: 30_000 });
     await popup.evaluate(() => chrome.storage.session.remove('readyResult'));
   };
@@ -105,7 +109,7 @@ test('leaving a recovered live send waits for or reports tab detection', async (
     await expect(fallback).toHaveText('Cancel and start over', { timeout: 15_000 });
     await fallback.click();
     await expect(popup.getByText('Reading active tab…')).toBeVisible();
-    await expect(popup.getByTestId('live-send-button')).toHaveCount(0);
+    await expect(popup.getByTestId('transfer-session-button')).toHaveCount(0);
   } finally {
     await setDetect('real').catch(() => undefined);
     await signal.close();

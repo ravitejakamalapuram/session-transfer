@@ -45,7 +45,7 @@ Unit tests are not discovered by glob: a new `*.test.ts(x)` file must be added t
 - `src/popup/` is the React UI with no business logic: `App.tsx` is a screen state machine; `port.ts` and
   `live-port.ts` are the port clients; `ready.tsx` keeps the last result in `chrome.storage` while the popup
   is closed.
-- Live transfer ("Send to another computer"): `src/offscreen/offscreen.ts` owns the `RTCPeerConnection`
+- Live transfer ("Live code"): `src/offscreen/offscreen.ts` owns the `RTCPeerConnection`
   (the service worker has no WebRTC, and the popup closes on blur). A send outlives its popup: a reopened
   popup sends `attach` to get the running send's code, status and cancel back. `core/live.ts` frames the package
   over the data channel; `core/signal-client.ts` swaps SDP through `signal/`. `SIGNAL_URL` defaults to the
@@ -56,7 +56,7 @@ Unit tests are not discovered by glob: a new `*.test.ts(x)` file must be added t
   Each permission is justified in a comment there, and CSP forbids eval and remote code.
 
 Invariants to keep: packages are origin-bound and accepted for only 5 minutes; encryption is on by default
-("Skip the code" is the opt-in plain mode); nothing is sent off-device except the opt-in live transfer's
+("Plain file" is the opt-in plain mode); nothing is sent off-device except the opt-in live transfer's
 SDP; secret values are never displayed or logged (use `logger.ts`). Passkeys/WebAuthn, hardware-backed and
 TLS-bound state cannot be moved, and the UI must say so. See `extension/docs/threat-model.md` and
 `extension/docs/browser-state-capabilities.md`.

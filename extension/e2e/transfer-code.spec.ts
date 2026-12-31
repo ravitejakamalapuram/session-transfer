@@ -24,12 +24,11 @@ async function exportSession(popup: Page) {
 }
 const clipboard = (popup: Page) => popup.evaluate(() => navigator.clipboard.readText());
 
-/** Turns on "Skip the code" (plain package) and reopens the popup. */
+/** Chooses the plain ("skip the code") mode for later sends and reopens the popup. */
 async function skipCode(a: { site: Page; popup: Page }) {
-  await a.popup.getByTestId('skip-code-checkbox').check();
+  await a.popup.evaluate(() => chrome.storage.local.set({ 'settings.skipTransferCode': true }));
   await a.site.bringToFront();
   await a.popup.reload();
-  await expect(a.popup.getByTestId('skip-code-checkbox')).toBeChecked();
 }
 
 /** Receiver: Receive Session -> paste -> Continue. */
@@ -53,19 +52,23 @@ async function importIt(popup: Page) {
 
 test('1. encrypted with a code by default; "Skip the code" gives a plain package; the choice persists', async ({ h }) => {
   const a = await h.openPopup(FAST);
-  await expect(a.popup.getByTestId('skip-code-toggle')).toContainText('Skip the code (same computer only)');
-  await expect(a.popup.getByTestId('skip-code-checkbox')).not.toBeChecked();
   expect(await a.popup.evaluate((k) => chrome.storage.local.get(k), SETTING)).toEqual({});
   await exportSession(a.popup);
   await expect(a.popup.getByTestId('transfer-code')).toHaveText(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
   await a.popup.getByTestId('copy-package-button').click();
   expect(JSON.parse(await clipboard(a.popup))).toMatchObject({ version: 2, keyMode: 'code', alg: 'AES-256-GCM' });
-  await a.popup.getByTestId('transfer-done-button').click();
-
-  await skipCode(a); // survives reopening
+  // The "Plain file" tab makes a fresh export and remembers the choice. Done must still clear the earlier copy.
+  await a.popup.getByTestId('mode-plain').click();
+  await expect(a.popup.getByTestId('embedded-warning')).toBeVisible({ timeout: 30_000 });
   expect(await a.popup.evaluate((k) => chrome.storage.local.get(k), SETTING)).toEqual({ [SETTING]: true });
-  await exportSession(a.popup);
-  await expect(a.popup.getByTestId('embedded-warning')).toContainText(/Anyone with this text can restore your session until \d\d?:\d\d/);
+  await expect(a.popup.getByText('Done clears your clipboard.')).toBeVisible();
+  await a.popup.getByTestId('copy-package-button').click();
+  await a.popup.getByTestId('download-package-button').click();
+  await a.popup.getByTestId('transfer-done-button').click();
+  await a.site.bringToFront();
+  await a.popup.reload();
+  await exportSession(a.popup); // survives reopening
+  await expect(a.popup.getByTestId('embedded-warning')).toContainText(/Anyone with this can use your login until \d\d?:\d\d/);
   await expect(a.popup.getByTestId('transfer-code')).toHaveCount(0);
   await expect(a.popup.getByTestId('download-package-button')).toBeVisible();
   await a.popup.getByTestId('copy-package-button').click();
@@ -190,7 +193,7 @@ test('6. Done clears the clipboard after a copy', async ({ h }) => {
   await expect(a.popup.getByTestId('transfer-done-button')).toHaveText('Done'); // nothing copied yet
   await a.popup.getByTestId('copy-package-button').click();
   expect((await clipboard(a.popup)).length).toBeGreaterThan(100); // verifier: it did hold the package
-  await expect(a.popup.getByTestId('transfer-done-button')).toHaveText('Done (clears clipboard)');
+  await expect(a.popup.getByText('Done clears your clipboard.')).toBeVisible();
   await a.popup.getByTestId('transfer-done-button').click();
   await expect(a.popup.getByTestId('transfer-session-button')).toBeVisible(); // back on Home
   expect(await clipboard(a.popup)).toBe('');

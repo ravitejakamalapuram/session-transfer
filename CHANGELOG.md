@@ -5,6 +5,10 @@ tag (release-platform stamps it into the built manifest), so the numbers below m
 
 ## [Unreleased]
 
+### Changed
+- Redesigned popup: "Send this login" and "Receive a login", a send screen with tabs for File + code, Live code and
+  Plain file (replaces the "Skip the code" checkbox), and one box for pasting a live code or a package.
+
 ### Added
 - **Send to another computer (beta)**, under More options: sends the encrypted package straight to Chrome on another
   computer over WebRTC, paired by a small signalling server that never sees the package or code. Hidden until the

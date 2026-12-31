@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { Button, COMPONENT_LABEL, ComponentRow, hostOf } from './components/ui';
 import { EncryptedPackage, TransferComponentResult } from '../core/types';
 
@@ -110,6 +110,7 @@ export function Ready({
   onLeave,
   onExpired,
   note,
+  tabs,
 }: {
   collected: Collected;
   saved: Saved;
@@ -127,6 +128,8 @@ export function Ready({
   onExpired: () => void;
   /** Shown above the actions, e.g. why live transfer fell back to the file. */
   note?: string;
+  /** Send-mode switcher; absent when the active tab is no longer the exported site. */
+  tabs?: ReactNode;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const remaining = collected.pkg.expiresAt - now;
@@ -142,16 +145,29 @@ export function Ready({
   }, [expired, onExpired]);
 
   const embedded = collected.code == null;
-  const doneLabel = saved.copied ? 'Done (clears clipboard)' : 'Done';
+  const taken = saved.package && (embedded || saved.code);
   const warning = collectionWarning(collected.results);
+
+  const actions = (
+    <div className="step-actions">
+      <Button testid="copy-package-button" variant="ghost" onClick={onCopyPackage} disabled={expired}>
+        {copied === 'package' ? 'Copied ✓' : 'Copy'}
+      </Button>
+      <Button testid="download-package-button" variant={saved.package ? 'ghost' : 'primary'} onClick={onDownload} disabled={expired}>
+        Download
+      </Button>
+    </div>
+  );
 
   return (
     <div className="gap fade-in">
-      <div className="center">
-        <div className={`big-check ${warning ? 'warn' : ''}`} data-testid="ready-icon">{warning ? '!' : '✓'}</div>
-        <div className="section-title">{embedded ? 'Session ready' : 'Ready to transfer'}</div>
-        <div className="hint">{hostOf(collected.pkg.origin)} · {formatBytes(collected.sizeBytes)}</div>
+      <div className="title-row">
+        <div className="headline">Send {hostOf(collected.pkg.origin)}</div>
+        <span className={`pill ${expired ? 'expired' : ''}`} data-testid="expiry-countdown">
+          {expired ? 'Expired' : `${countdown(remaining)} left`}
+        </span>
       </div>
+      {tabs}
 
       {note && (
         <div className="callout info" data-testid="ready-note">
@@ -163,83 +179,42 @@ export function Ready({
           {warning}
         </div>
       )}
-
-      {embedded ? (
-        <>
-          <div className="callout warn" data-testid="embedded-warning">
-            Anyone with this text can restore your session until {clockTime(collected.pkg.expiresAt)}. Paste it now. Do
-            not share it. Delete the downloaded file after you import it.
-          </div>
-          <div className={`step ${saved.package ? 'done' : ''}`} data-testid="step-package">
-            <div className="step-head">
-              <span className="step-title">Session package</span>
-              <span className="step-status" data-testid="package-status">{saved.package ? '✓ saved' : 'not saved'}</span>
-            </div>
-            <div className="step-actions">
-              <Button testid="copy-package-button" variant="ghost" onClick={onCopyPackage} disabled={expired}>
-                {copied === 'package' ? 'Copied ✓' : 'Copy'}
-              </Button>
-              <Button testid="download-package-button" variant="ghost" onClick={onDownload} disabled={expired}>
-                ⬇ Download file
-              </Button>
-            </div>
-          </div>
-          {collected.sizeBytes > LARGE_BYTES && (
-            <div className="hint">Large session: Download file is more reliable than Copy.</div>
-          )}
-        </>
-      ) : (
-        <>
-          <div className="callout warn" data-testid="need-both">
-            You need <b>BOTH</b> on the other browser. Neither works alone.
-          </div>
-
-          <div className={`step ${saved.package ? 'done' : ''}`} data-testid="step-package">
-            <div className="step-head">
-              <span className="step-title">① Session package <span className="step-what">the session</span></span>
-              <span className="step-status" data-testid="package-status">{saved.package ? '✓ saved' : 'not saved'}</span>
-            </div>
-            <div className="step-actions">
-              <Button testid="download-package-button" variant="ghost" onClick={onDownload} disabled={expired}>
-                ⬇ Download
-              </Button>
-              <Button testid="copy-package-button" variant="ghost" onClick={onCopyPackage} disabled={expired}>
-                {copied === 'package' ? 'Copied ✓' : 'Copy'}
-              </Button>
-            </div>
-          </div>
-
-          <div className={`step ${saved.code ? 'done' : ''}`} data-testid="step-code">
-            <div className="step-head">
-              <span className="step-title">② Transfer code <span className="step-what">the key</span></span>
-              <span className="step-status" data-testid="code-status">{saved.code ? '✓ copied' : 'not copied'}</span>
-            </div>
-            <div className="step-code" data-testid="transfer-code">
-              {collected.code}
-            </div>
-            <div className="step-actions">
-              <Button testid="copy-code-button" variant="ghost" onClick={onCopyCode} disabled={expired}>
-                {copied === 'code' ? 'Copied ✓' : 'Copy code'}
-              </Button>
-            </div>
-          </div>
-        </>
+      {embedded && (
+        <div className="callout danger" data-testid="embedded-warning">
+          Not encrypted. Anyone with this can use your login until {clockTime(collected.pkg.expiresAt)}. Delete the file
+          after importing.
+        </div>
       )}
 
-      <div className={`hint ${expired ? 'expired' : ''}`} data-testid="expiry-countdown">
-        {expired ? 'Expired. Start a new transfer.' : `Expires in ${countdown(remaining)}`}
+      <div className="section-title" data-testid={embedded ? undefined : 'need-both'}>
+        {embedded ? 'Give the other browser one thing' : 'Give the other browser both'}
       </div>
-
-      <div className="hint">
-        {embedded ? (
-          <>On the other browser: <b>Receive Session</b>.</>
-        ) : (
-          <>Send them by different routes (e.g. file by drive, code by chat). On the other browser: <b>Receive Session</b>.</>
-        )}
+      <div className={`step ${saved.package ? 'done' : ''}`} data-testid="step-package">
+        <div className="step-head">
+          <span className="step-title">{embedded ? '' : '① '}Package</span>
+          <span className="step-status" data-testid="package-status">{saved.package ? '✓ saved' : 'not saved'}</span>
+        </div>
+        {actions}
       </div>
+      {!embedded && (
+        <div className={`step ${saved.code ? 'done' : ''}`} data-testid="step-code">
+          <div className="step-head">
+            <span className="step-title">② Code</span>
+            <span className="step-status" data-testid="code-status">{saved.code ? '✓ copied' : 'not copied'}</span>
+          </div>
+          <div className="step-code" data-testid="transfer-code">
+            {collected.code}
+          </div>
+          <Button testid="copy-code-button" variant="ghost" onClick={onCopyCode} disabled={expired}>
+            {copied === 'code' ? 'Copied ✓' : 'Copy code'}
+          </Button>
+        </div>
+      )}
+      {collected.sizeBytes > LARGE_BYTES && <div className="hint">Large session: Download is more reliable than Copy.</div>}
+      <div className="hint">{embedded ? 'Same computer only.' : 'Send the code separately from the package.'}</div>
 
       <button className="link-btn" data-testid="toggle-details" onClick={() => setShowDetails(!showDetails)}>
-        {showDetails ? 'Hide transfer details' : 'View transfer details'}
+        {showDetails ? 'Hide details' : `Details · ${formatBytes(collected.sizeBytes)}`}
       </button>
 
       {showDetails && (
@@ -267,8 +242,8 @@ export function Ready({
         <div className="gap-sm" data-testid="done-guard">
           <div className="callout danger">
             {embedded
-              ? "You haven't copied or downloaded the session yet. Leave anyway?"
-              : "You haven't saved the package. The code alone can't restore the session. Leave anyway?"}
+              ? "You haven't copied or downloaded the package. Leave now and it's gone."
+              : "You haven't saved the package. The code alone can't restore the login."}
           </div>
           <div className="step-actions">
             <Button testid="done-guard-back" onClick={onGoBack}>
@@ -280,9 +255,12 @@ export function Ready({
           </div>
         </div>
       ) : (
-        <Button testid="transfer-done-button" variant="ghost" onClick={onDone}>
-          {doneLabel}
-        </Button>
+        <>
+          <Button testid="transfer-done-button" variant={taken ? 'primary' : 'ghost'} onClick={onDone}>
+            Done
+          </Button>
+          {saved.copied && <div className="hint">Done clears your clipboard.</div>}
+        </>
       )}
     </div>
   );

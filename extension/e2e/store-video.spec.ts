@@ -170,7 +170,7 @@ test('record the store demo video: sender and receiver side by side', async ({ h
   await thumb(sp, a.site);
   await thumb(rp, r.site);
   await expect(sp.getByTestId('origin-card')).toBeVisible();
-  await caption(sp, 'Open the site.<br>Press <em>Transfer</em>.', 'Cookies, localStorage, sessionStorage, IndexedDB, Cache Storage.');
+  await caption(sp, 'Open the site.<br>Press <em>Send</em>.', 'Cookies, localStorage, sessionStorage, IndexedDB, Cache Storage.');
   await caption(rp, 'Not signed in here.', 'Would mean password + MFA again.');
   await idle(rp, true);
 
@@ -248,7 +248,7 @@ test('record the live transfer demo video: sender and receiver side by side', as
   await thumb(sp, a.site);
   await thumb(rp, r.site);
   await expect(sp.getByTestId('origin-card')).toBeVisible();
-  await caption(sp, 'Open the site.<br>Press <em>Send to another computer</em>.', 'Under More options.');
+  await caption(sp, 'Open the site.<br>Choose <em>Live code</em>.', 'On the send screen.');
   await caption(rp, 'Not signed in here.', 'Would mean password + MFA again.');
   await idle(rp, true);
 
@@ -258,9 +258,9 @@ test('record the live transfer demo video: sender and receiver side by side', as
   for (const p of [sp, rp]) await p.evaluate(() => document.body.append(document.createElement('i')));
 
   await sp.waitForTimeout(1300);
-  await click(sp, sp.getByTestId('more-options').locator('summary'));
+  await click(sp, sp.getByTestId('transfer-session-button'));
   await sp.waitForTimeout(400);
-  await click(sp, sp.getByTestId('live-send-button'));
+  await click(sp, sp.getByTestId('mode-live'));
   const codeEl = sp.getByTestId('live-code');
   await expect(codeEl).toHaveText(/^[a-z2-7]{6}(-[A-Z2-9]{4}){7}$/, { timeout: 30_000 });
   const liveCode = (await codeEl.textContent())!;
@@ -271,11 +271,10 @@ test('record the live transfer demo video: sender and receiver side by side', as
   await chip(rp, 'Arrived: the <b>code</b>, by chat or read out. Nothing else to send.');
   await idle(sp, true);
   await idle(rp, false);
-  await caption(rp, 'Press <em>Receive</em>.<br>Enter the code.', 'Under Live transfer.');
+  await caption(rp, 'Press <em>Receive</em>.<br>Paste the code.', 'Just paste the live code.');
   await rp.waitForTimeout(1000);
   await click(rp, rp.getByTestId('receive-session-button'));
-  await click(rp, rp.getByTestId('live-receive').locator('summary'));
-  await rp.getByTestId('live-code-input').fill(liveCode);
+  await rp.getByTestId('package-textarea').fill(liveCode);
   await rp.waitForTimeout(500);
   await click(rp, rp.getByTestId('live-connect-button'));
   await idle(sp, false);

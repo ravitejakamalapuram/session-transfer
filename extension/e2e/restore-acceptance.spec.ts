@@ -29,7 +29,7 @@ async function exportAndCopy(popup: Page): Promise<string> {
   return text;
 }
 async function skipCode(a: { site: Page; popup: Page }) {
-  await a.popup.getByTestId('skip-code-checkbox').check();
+  await a.popup.evaluate(() => chrome.storage.local.set({ 'settings.skipTransferCode': true }));
   await a.site.bringToFront();
   await a.popup.reload();
 }
@@ -77,9 +77,7 @@ test('A. with "Skip the code" the package is plain: no encryption, readable payl
 
 test('B. by default the package is encrypted and the code is shown; the opt-out is "Skip the code"', async ({ h, b }) => {
   const a = await h.openPopup(FAST);
-  await expect(a.popup.getByTestId('skip-code-toggle')).toContainText('Skip the code (same computer only)');
-  await expect(a.popup.getByTestId('skip-code-checkbox')).not.toBeChecked();
-  expect(await a.popup.evaluate((k) => chrome.storage.local.get(k), SETTING)).toEqual({});
+    expect(await a.popup.evaluate((k) => chrome.storage.local.get(k), SETTING)).toEqual({});
 
   const value = uniq();
   await mark(a.site, value);

@@ -16,8 +16,8 @@ const SEED = 'ls=18&ss=4&idb=120&cache=6';
 
 // The transfer shot uses a plain package ("Skip the code"): the code is random, so it would change every run.
 const SHOTS = {
-  home: { eyebrow: 'STEP 1 · PICK A SITE', title: 'Open the site.<br>Press <em>Transfer</em>.', text: 'See what will move before anything leaves the browser: cookies, localStorage, sessionStorage, IndexedDB and Cache Storage.' },
-  transfer: { eyebrow: 'STEP 2 · COPY THE PACKAGE', title: 'Copy it.<br>Locked by <em>default</em>.', text: 'Encrypted by default with AES-256-GCM and a transfer code. "Skip the code" makes a plain package, so treat that like a password. Packages older than 5 minutes are refused.' },
+  home: { eyebrow: 'STEP 1 · PICK A SITE', title: 'Open the site.<br>Press <em>Send</em>.', text: 'See what will move before anything leaves the browser: cookies, localStorage, sessionStorage, IndexedDB and Cache Storage.' },
+  transfer: { eyebrow: 'STEP 2 · COPY THE PACKAGE', title: 'Copy it.<br>Locked by <em>default</em>.', text: 'Encrypted by default with AES-256-GCM and a transfer code. "Plain file" makes an unencrypted package, so treat that like a password. Packages older than 5 minutes are refused.' },
   receive: { eyebrow: 'STEP 3 · ON THE OTHER BROWSER', title: 'Paste it.<br>Check <em>what moves</em>.', text: 'A package can only be restored into its own website. You see the counts, then choose Replace, Merge or Cancel.' },
   restored: { eyebrow: 'DONE · CHECKED', title: 'Restored.<br><em>Then checked.</em>', text: 'After restoring, the extension reads the values back and reports what matched and what did not.' },
 } as const;
@@ -36,7 +36,7 @@ async function underFixedHost(real: string, h: Harness) {
 
 /** Hide what changes per run (version footer, times, countdowns) and keep it hidden across re-renders. */
 async function steady(popup: Page) {
-  await popup.addStyleTag({ content: '.footer .lock:last-child{display:none} *{animation:none!important;transition:none!important}' });
+  await popup.addStyleTag({ content: '.footer>span{display:none} *{animation:none!important;transition:none!important}' });
   await popup.evaluate(() => {
     const fix = () => {
       const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -46,7 +46,7 @@ async function steady(popup: Page) {
           .replace(/\d\d?:\d\d ?[AP]M/g, '10:05 AM')
           .replace(/(^|[^\d:])\d:\d\d(?![\d:])/g, (_m, p) => p + '5:00')
           .replace(/expires in [\dms ]+/g, 'expires in 5m')
-          .replace(/Created [^·]*·/, 'Created just now ·');
+          .replace(/\d+[sm] ago/g, 'just now');
         if (f !== t) n.nodeValue = f;
       }
     };
@@ -88,13 +88,19 @@ test('regenerate the four store screenshots from the real popup', async ({ h, b 
 
   const stage = await h.context.newPage();
   const png = {} as Record<keyof typeof SHOTS, Buffer>;
-  const shoot = async (popup: Page) => popup.locator('#root').screenshot({ animations: 'disabled' });
+  const shoot = async (popup: Page) => {
+    await popup.mouse.move(0, 0); // a hover left by the last click would change the picture
+    return popup.locator('#root').screenshot({ animations: 'disabled' });
+  };
 
   const a = await h.openPopup(SEED);
   await steady(a.popup);
   await expect(a.popup.getByTestId('origin-card')).toBeVisible();
   png.home = await shoot(a.popup);
-  await a.popup.getByTestId('skip-code-checkbox').check();
+  await a.popup.evaluate(() => chrome.storage.local.set({ 'settings.skipTransferCode': true }));
+  await a.site.bringToFront();
+  await a.popup.reload();
+  await steady(a.popup);
 
   await a.popup.getByTestId('transfer-session-button').click();
   await expect(a.popup.getByTestId('transfer-done-button')).toBeVisible({ timeout: 30_000 });
@@ -110,11 +116,12 @@ test('regenerate the four store screenshots from the real popup', async ({ h, b 
   await expect(r.popup.getByTestId('import-session-button')).toBeVisible({ timeout: 30_000 });
   png.receive = await shoot(r.popup);
 
+  // Already asked: keeps the one-time review ask out of the listing shot without a late re-layout.
+  await r.popup.evaluate(() => chrome.storage.local.set({ 'reviewAsk.asked': true }));
   await r.popup.getByTestId('import-session-button').click();
   await r.popup.getByTestId('conflict-replace').click();
   await r.popup.getByTestId('conflict-continue-button').click();
   await expect(r.popup.getByTestId('verification-status')).toContainText('Passed', { timeout: 30_000 });
-  await r.popup.getByTestId('review-ask-dismiss').click(); // keep the one-time review ask out of the listing shot
   png.restored = await shoot(r.popup);
 
   for (const name of Object.keys(SHOTS) as (keyof typeof SHOTS)[]) await frame(stage, name, png[name]);
