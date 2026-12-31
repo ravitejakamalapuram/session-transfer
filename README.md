@@ -64,10 +64,13 @@ Send the transfer code on a different channel from the package (for example, pac
   partitioned cookies are not part of that format. The file is plain text and holds live logins.
 - **Cookies from other sites.** If the site signs you in through another host (such as
   `accounts.example.com`), type its host name (up to 5) and its cookies are added. Nothing is added unless you type it.
-- **Plain file (same computer).** Makes a plain, unencrypted package. Anyone who sees it can use
-  the login, so treat it like a password.
-- **Send to another computer (coming soon).** A direct browser-to-browser transfer over WebRTC, still
-  encrypted with the transfer code. It is built but not switched on yet.
+
+## Send modes (tabs on the send screen)
+
+- **File + code** (default). An encrypted package plus a separate transfer code.
+- **Live code (beta).** A direct browser-to-browser transfer over WebRTC, paired by a small signalling server.
+- **Plain file (same computer).** An unencrypted package. Anyone who sees it can use the login, so treat it like a
+  password.
 
 ## Privacy in short
 

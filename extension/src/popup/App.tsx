@@ -910,15 +910,21 @@ function Receive({
 
   // Route pasted content to the right place: people paste a live code, a transfer code or a package
   // into the same box. A live code also fills the transfer code (its secret half), for the file fallback.
+  // With a package already loaded, a pasted live code only supplies its transfer code (the file fallback).
+  const loaded = packageText.trim().startsWith('{');
   const takeLiveCode = (v: string) => {
     const parsed = parseLiveCode(v);
     if (!parsed) return false;
-    if (onLiveReceive) setLiveCode(v.trim());
+    if (onLiveReceive && !loaded) setLiveCode(v.trim());
     setCode(parsed.secret);
     return true;
   };
   const onPackageChange = (v: string) => {
-    if (takeLiveCode(v)) return;
+    if (takeLiveCode(v)) {
+      // Typing a live code leaves its prefix in this box; drop it so it is not mistaken for a package.
+      if (!loaded) setPackageText('');
+      return;
+    }
     if (CODE_PATTERN.test(v.trim())) setCode(v.trim());
     else setPackageText(v);
   };

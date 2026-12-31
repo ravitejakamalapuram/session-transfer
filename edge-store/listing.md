@@ -132,7 +132,7 @@ Paste into **Notes for certification** on the submit page:
 
 > Session Transfer moves one website's session (cookies, localStorage, sessionStorage, IndexedDB, Cache Storage) between browser profiles, and can export a Playwright storageState file for test automation. Copy and file transfer make no network requests; the optional live transfer only exchanges connection details through a signalling server. It needs no account or test credentials of ours.
 >
-> To test: (1) In Edge profile A, sign in to any site (for example github.com) and open it in the active tab. (2) Click the toolbar icon, press "Send this login", then download the package and note the transfer code shown. (3) In Edge profile B (or another computer) with the extension installed, open the same site, click the icon, press "Receive a login", load the package, enter the code and press "Import". The page reloads signed in and the popup shows a verification report. Packages expire 5 minutes after export, so do step 3 within 5 minutes.
+> To test: (1) In Edge profile A, sign in to any site (for example github.com) and open it in the active tab. (2) Click the toolbar icon, press "Send this login", choose the "File + code" tab, then download the package and note the transfer code shown. (3) In Edge profile B (or another computer) with the extension installed, open the same site, click the icon, press "Receive a login", load the package, enter the code and press "Import". The page reloads signed in and the popup shows a verification report. Packages expire 5 minutes after export, so do step 3 within 5 minutes.
 >
 > Playwright export: under "More", press "Export for Playwright"; a storageState .json file is downloaded.
 >

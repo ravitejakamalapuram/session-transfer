@@ -36,10 +36,13 @@ test('live transfer moves the session; the server never sees the secret or the p
 
     const r = await b.openPopup('ls=0&ss=0&idb=0&cache=0');
     await r.popup.getByTestId('receive-session-button').click();
-    await r.popup.getByTestId('package-textarea').fill(liveCode);
+    // Typed key by key, so the box holds a growing prefix until the code is complete.
+    await r.popup.getByTestId('package-textarea').pressSequentially(liveCode);
     // A live code hides the file fields; "Change" brings them back.
     await expect(r.popup.getByTestId('package-textarea')).toHaveCount(0);
     await r.popup.getByTestId('live-change-button').click();
+    await expect(r.popup.getByTestId('package-textarea')).toHaveValue('');
+    await expect(r.popup.getByTestId('inspect-button')).toHaveCount(0);
     await r.popup.getByTestId('package-textarea').fill(liveCode);
     await r.popup.getByTestId('live-connect-button').click();
     await expect(r.popup.getByTestId('import-session-button')).toBeVisible({ timeout: 60_000 });
