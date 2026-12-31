@@ -65,7 +65,7 @@ test('1. encrypted with a code by default; "Skip the code" gives a plain package
   await skipCode(a); // survives reopening
   expect(await a.popup.evaluate((k) => chrome.storage.local.get(k), SETTING)).toEqual({ [SETTING]: true });
   await exportSession(a.popup);
-  await expect(a.popup.getByTestId('embedded-warning')).toContainText(/Anyone with this text can restore your session until \d\d?:\d\d/);
+  await expect(a.popup.getByTestId('embedded-warning')).toContainText(/Anyone with this can use your login until \d\d?:\d\d/);
   await expect(a.popup.getByTestId('transfer-code')).toHaveCount(0);
   await expect(a.popup.getByTestId('download-package-button')).toBeVisible();
   await a.popup.getByTestId('copy-package-button').click();
@@ -129,7 +129,6 @@ test('4. code (default): two-step screen, code asked, wrong code writes nothing,
   const value = MARKER();
   await mark(a.site, value);
   await exportSession(a.popup);
-  await expect(a.popup.getByTestId('need-both')).toBeVisible();
   const code = (await a.popup.getByTestId('transfer-code').innerText()).trim();
   expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
   await a.popup.getByTestId('copy-package-button').click();

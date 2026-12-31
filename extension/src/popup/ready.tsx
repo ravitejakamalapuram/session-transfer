@@ -167,8 +167,8 @@ export function Ready({
       {embedded ? (
         <>
           <div className="callout warn" data-testid="embedded-warning">
-            Anyone with this text can restore your session until {clockTime(collected.pkg.expiresAt)}. Paste it now. Do
-            not share it. Delete the downloaded file after you import it.
+            Anyone with this can use your login until {clockTime(collected.pkg.expiresAt)}. Don't share it. Delete the
+            file after importing.
           </div>
           <div className={`step ${saved.package ? 'done' : ''}`} data-testid="step-package">
             <div className="step-head">
@@ -190,13 +190,9 @@ export function Ready({
         </>
       ) : (
         <>
-          <div className="callout warn" data-testid="need-both">
-            You need <b>BOTH</b> on the other browser. Neither works alone.
-          </div>
-
           <div className={`step ${saved.package ? 'done' : ''}`} data-testid="step-package">
             <div className="step-head">
-              <span className="step-title">① Session package <span className="step-what">the session</span></span>
+              <span className="step-title">① Session package</span>
               <span className="step-status" data-testid="package-status">{saved.package ? '✓ saved' : 'not saved'}</span>
             </div>
             <div className="step-actions">
@@ -211,7 +207,7 @@ export function Ready({
 
           <div className={`step ${saved.code ? 'done' : ''}`} data-testid="step-code">
             <div className="step-head">
-              <span className="step-title">② Transfer code <span className="step-what">the key</span></span>
+              <span className="step-title">② Transfer code</span>
               <span className="step-status" data-testid="code-status">{saved.code ? '✓ copied' : 'not copied'}</span>
             </div>
             <div className="step-code" data-testid="transfer-code">
@@ -234,7 +230,7 @@ export function Ready({
         {embedded ? (
           <>On the other browser: <b>Receive Session</b>.</>
         ) : (
-          <>Send them by different routes (e.g. file by drive, code by chat). On the other browser: <b>Receive Session</b>.</>
+          <>You need both. Send them separately, then choose <b>Receive Session</b> there.</>
         )}
       </div>
 

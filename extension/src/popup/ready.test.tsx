@@ -68,13 +68,13 @@ function renderReady(saved: Saved, opts: { guard?: boolean; expiresAt?: number; 
 }
 
 describe('Ready screen states', () => {
-  it('nothing saved: both steps shown, numbered, unchecked, with the BOTH warning and a countdown', () => {
+  it('nothing saved: both steps shown, numbered, unchecked, with the both-needed hint and a countdown', () => {
     const html = renderReady({ package: false, code: false });
     assert.ok(html.includes('① Session package'));
     assert.ok(html.includes('② Transfer code'));
     assert.ok(html.indexOf('① Session package') < html.indexOf('② Transfer code'));
     assert.ok(html.includes('ABC7-K9P2-WXYZ'));
-    assert.match(html, /You need <b>BOTH<\/b>.*Neither works alone/);
+    assert.match(html, /You need both\./);
     assert.match(html, /Expires in [45]:\d\d/);
     assert.ok(html.includes('not saved'));
     assert.ok(html.includes('not copied'));
@@ -117,12 +117,12 @@ describe('Ready screen states', () => {
 describe('Ready screen, default mode (key inside the package, no code)', () => {
   const html = (saved: Saved = { package: false, code: false }) => renderReady(saved, { code: null });
 
-  it('is one step: Copy and Download file, no code, no BOTH warning', () => {
+  it('is one step: Copy and Download file, no code, no both-needed hint', () => {
     const h = html();
     assert.ok(h.includes('Session ready'));
     assert.ok(!h.includes('transfer-code'));
     assert.ok(!h.includes('Transfer code'));
-    assert.ok(!h.includes('BOTH'));
+    assert.ok(!h.includes('need both'));
     const buttons = [...h.matchAll(/data-testid="([^"]+-button)"/g)].map((m) => m[1]).sort();
     assert.deepEqual(buttons, ['copy-package-button', 'download-package-button', 'transfer-done-button']);
   });
@@ -130,8 +130,8 @@ describe('Ready screen, default mode (key inside the package, no code)', () => {
   it('always shows the holder warning with an expiry time', () => {
     const h = html();
     assert.match(h, /data-testid="embedded-warning"/);
-    assert.match(h, /Anyone with this text can restore your session until \d\d?:\d\d/);
-    assert.ok(h.includes('Delete the downloaded file after you import it.'));
+    assert.match(h, /Anyone with this can use your login until \d\d?:\d\d/);
+    assert.ok(h.includes('Delete the file after importing.'));
   });
 
   it('Done says it clears the clipboard only after something was copied', () => {

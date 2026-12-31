@@ -651,9 +651,8 @@ export default function App() {
               <div className="section-title">Origin check</div>
             </div>
             <div className="callout warn">
-              This package is for <b>{hostOf(mismatch.packageOrigin)}</b>, but your active tab is{' '}
-              <b>{hostOf(mismatch.destOrigin)}</b>. The session will be restored into a{' '}
-              {hostOf(mismatch.packageOrigin)} tab — never into a different origin.
+              This package is for <b>{hostOf(mismatch.packageOrigin)}</b>, not{' '}
+              <b>{hostOf(mismatch.destOrigin)}</b>. It only restores into {hostOf(mismatch.packageOrigin)}.
             </div>
             <Button testid="mismatch-continue" onClick={() => runRestore({ confirmOriginMismatch: true })}>
               Continue to {hostOf(mismatch.packageOrigin)}
@@ -699,7 +698,7 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        <span className="lock">{view === 'live-send' || liveStage ? '🔒 End-to-end encrypted' : '🔒 Local only · No server'}</span>
+        <span className="lock">{view === 'live-send' || liveStage ? '🔒 End-to-end encrypted' : '🔒 Local only'}</span>
         <a className="footer-link" href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer" data-testid="feedback-link">
           Rate or report a problem
         </a>
@@ -822,24 +821,20 @@ function Home({
       ) : (
         <div className="hint" data-testid="transfer-hint">
           {requireCode
-            ? 'Creates 2 things: an encrypted file and a transfer code. You need both on the other browser.'
-            : 'Creates one package to copy or download. It is not encrypted, so treat it like a password.'}
+            ? 'Makes an encrypted file and a code. You need both.'
+            : 'Not encrypted: anyone who sees the package can use the login.'}
         </div>
       )}
-      <div className="gap-sm">
-        <label className="check-row" data-testid="skip-code-toggle">
-          <input
-            type="checkbox"
-            checked={!requireCode}
-            disabled={collecting}
-            onChange={(e) => onRequireCode(!e.target.checked)}
-            data-testid="skip-code-checkbox"
-            aria-describedby="skip-code-hint"
-          />
-          Skip the code (same computer only)
-        </label>
-        <div id="skip-code-hint" className="check-hint">Anyone who sees a plain package can use the login.</div>
-      </div>
+      <label className="check-row" data-testid="skip-code-toggle">
+        <input
+          type="checkbox"
+          checked={!requireCode}
+          disabled={collecting}
+          onChange={(e) => onRequireCode(!e.target.checked)}
+          data-testid="skip-code-checkbox"
+        />
+        Skip the code (same computer only)
+      </label>
       <Button testid="receive-session-button" variant="ghost" onClick={onReceive} disabled={collecting}>
         Receive Session
       </Button>
@@ -852,13 +847,12 @@ function Home({
                 Send to another computer (beta)
               </Button>
               <div className="hint">
-                Sends the session straight to Chrome on another computer, encrypted end to end. A small server pairs
-                the two browsers and never sees the session.
+                Encrypted end to end. A small server only pairs the two browsers.
               </div>
             </>
           )}
           <label className="hint" htmlFor="extra-domains">
-            Also include cookies from other sites (for sign-in pages), e.g. accounts.example.com. Up to 5 host names.
+            Extra cookie sites, such as a sign-in page (up to 5)
           </label>
           <input
             id="extra-domains"
@@ -876,7 +870,7 @@ function Home({
           <Button testid="export-state-button" variant="ghost" onClick={onExportState} disabled={blocked || exporting}>
             Export for Playwright (.json)
           </Button>
-          <div className="hint">Saves this site's cookies and localStorage as a Playwright storageState file for tests.</div>
+          <div className="hint">Cookies and localStorage, for tests.</div>
           {exportNote && (
             <div className="callout info" data-testid="export-note">
               {exportNote}
@@ -884,7 +878,6 @@ function Home({
           )}
         </div>
       </details>
-      <div className="hint">Cookies, storage, IndexedDB &amp; caches are captured for this origin only.</div>
     </div>
   );
 }
@@ -935,9 +928,9 @@ function Receive({
   const showCode = codeNeeded || hasCode;
   const ready = hasPackage && (!codeNeeded || hasCode);
   const missing = !hasPackage
-    ? 'Add the package: load the .stpkg file or paste the text above.'
+    ? ''
     : codeNeeded && !hasCode
-      ? 'This package needs a transfer code. Enter the code from the sending device.'
+      ? 'Enter the transfer code from the sending device.'
       : '';
 
   // Route pasted content to the right field: people often paste the code into the
@@ -1088,7 +1081,7 @@ function InspectReady({ summary, onImport, onBack }: { summary: PayloadSummary; 
 
       {summary.unsupported.length > 0 && (
         <div className="callout warn">
-          Not restored (by design): WebAuthn / passkeys, hardware credentials, TLS state.
+          Not restored: passkeys, hardware credentials, TLS state.
         </div>
       )}
 
@@ -1125,8 +1118,7 @@ function Conflict({
     <div className="gap fade-in">
       <div className="section-title">A session already exists</div>
       <div className="callout warn" data-testid="conflict-message">
-        <b>{hostOf(conflict.destOrigin)}</b> already has session data. Choose how to proceed — nothing is overwritten
-        silently.
+        <b>{hostOf(conflict.destOrigin)}</b> already has session data.
       </div>
 
       <div className="radio-list" data-testid="conflict-options">
@@ -1182,8 +1174,7 @@ function Restored({ data, onOpen, onDone }: { data: { report: VerificationReport
       {report.passed && <ReviewAsk url={FEEDBACK_URL} />}
 
       <div className="callout warn">
-        Some state can never be transferred (WebAuthn / passkeys, hardware credentials). You may still need to verify
-        those on this device.
+        Passkeys and hardware keys can't be moved, so the site may ask you to verify.
       </div>
 
       <div className="spacer" />
@@ -1211,7 +1202,7 @@ interface LiveSendState {
 const LIVE_SETUP_STAGE = 'Setting up the connection…';
 
 const LIVE_TIMEOUT_MESSAGE =
-  "Couldn't connect the two computers. Some office networks block direct connections. Use the file transfer instead: it works with the same code.";
+  "Couldn't connect. Some office networks block this. Use the file instead; the code is the same.";
 
 function liveSendUpdate(m: LiveResponse): Partial<LiveSendState> {
   switch (m.type) {
@@ -1254,8 +1245,7 @@ function LiveSend({
     <div className="gap fade-in" data-testid="live-send">
       <div className="section-title">Send to another computer (beta)</div>
       <div className="hint">
-        On the other computer, open Session Transfer, choose Receive Session and paste this live code. Send it through
-        a channel you trust; anyone with it can take the login.
+        Paste this under Receive Session on the other computer. Send it privately: anyone with it can take the login.
       </div>
       <div className="step-code live-code" data-testid="live-code">
         {state.code}

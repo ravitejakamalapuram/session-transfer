@@ -193,7 +193,6 @@ html, body {
 .check-row { display: flex; align-items: center; gap: 9px; font-family: var(--mono); font-size: 11.5px; color: var(--text-2); cursor: pointer; }
 .check-row input { accent-color: var(--accent); }
 .check-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.check-hint { font-size: 11px; color: var(--text-3); font-family: var(--mono); line-height: 1.5; padding-left: 22px; }
 
 .details-grid { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; font-family: var(--mono); font-size: 12px; }
 .details-grid .k { color: var(--text-2); }
@@ -208,7 +207,6 @@ html, body {
 .step.done { border-color: var(--accent); background: rgba(16,185,129,0.06); }
 .step-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-family: var(--mono); }
 .step-title { font-size: 13px; font-weight: 700; }
-.step-what { font-size: 11px; font-weight: 400; color: var(--text-3); margin-left: 4px; }
 .step-status { font-size: 11px; color: var(--text-3); white-space: nowrap; }
 .step.done .step-status, .step-check { color: var(--accent-2); }
 .step-actions { display: flex; gap: 8px; }
