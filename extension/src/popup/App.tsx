@@ -13,6 +13,7 @@ import {
   timeAgo,
 } from './components/ui';
 import { ReviewAsk } from './review-ask';
+import { Mode, ModeTabs } from './components/mode-tabs';
 import { clearReadyResult, Collected, collectionWarning, loadReadyResult, needsDoneGuard, Ready, saveReadyResult, Saved } from './ready';
 import {
   ConflictStrategy,
@@ -227,7 +228,7 @@ export default function App() {
 
   // ---------------------------------------------------------------- collect
   // Progress is shown on the Home screen the user pressed the button on (no separate screen).
-  const startCollect = useCallback((live = false) => {
+  const startCollect = useCallback((live = false, withCode = requireCode) => {
     setProgress(Object.fromEntries(ALL_COMPONENTS.map((c) => [c, { status: 'pending' as TransferStatus }])));
     setCollecting(true);
     setView('home');
@@ -241,10 +242,10 @@ export default function App() {
     const fail = (message: string) => {
       cleanup.current?.();
       finish();
-      toError(message, () => startCollect(live));
+      toError(message, () => startCollect(live, withCode));
     };
     timer = setTimeout(() => fail(COLLECT_TIMEOUT_MESSAGE), COLLECT_TIMEOUT_MS);
-    cleanup.current = runOp({ type: 'collect', requireCode, live, extraDomains: parseExtraDomains(extraDomains).domains }, (msg: OpResponse) => {
+    cleanup.current = runOp({ type: 'collect', requireCode: withCode, live, extraDomains: parseExtraDomains(extraDomains).domains }, (msg: OpResponse) => {
       if (msg.type === 'progress') {
         setProgress((p) => ({ ...p, [msg.component]: { status: msg.status, itemCount: msg.itemCount } }));
       } else if (msg.type === 'ciphertextChunk') {
@@ -259,7 +260,7 @@ export default function App() {
           sizeBytes: msg.sizeBytes,
         };
         setCollected(next);
-        setSaved(NOTHING_SAVED);
+        setSaved((s) => ({ ...NOTHING_SAVED, copied: s.copied }));
         setGuard(false);
         if (live && next.code) startLiveSend(next.code, JSON.stringify(next.pkg));
         else setView('ready');
@@ -268,6 +269,27 @@ export default function App() {
       }
     });
   }, [requireCode, extraDomains]);
+
+  // Picking another send mode makes a fresh export. "Plain file" is the persisted "skip the code" choice.
+  const switchMode = (mode: Mode) => {
+    endLive();
+    cleanup.current?.();
+    setReadyNote('');
+    if (mode === 'live') return startCollect(true);
+    const withCode = mode === 'code';
+    setRequireCode(withCode);
+    try {
+      chrome.storage.local.set({ [SETTING_KEY]: !withCode }).catch(() => undefined);
+    } catch {
+      // storage unavailable: the choice lasts until the popup closes
+    }
+    startCollect(false, withCode);
+  };
+  // Only offered while the active tab is still the site that was exported.
+  const tabsFor = (mode: Mode) =>
+    collected && detect?.supported && detect.origin === collected.pkg.origin ? (
+      <ModeTabs mode={mode} live={!!SIGNAL_URL} onPick={(m) => m !== mode && switchMode(m)} />
+    ) : undefined;
 
   // ---------------------------------------------------------------- inspect
   const inspectWith = (text: string, codeText: string) => {
@@ -548,10 +570,7 @@ export default function App() {
       </div>
       <header className="header">
         <img className="logo" src={LOGO} alt="" />
-        <div>
-          <div className="title">Session Transfer</div>
-          <div className="sub">Move a logged-in session</div>
-        </div>
+        <div className="title">Session Transfer</div>
       </header>
 
       <main className="body">
@@ -560,19 +579,9 @@ export default function App() {
         {view === 'home' && detect && (
           <Home
             detect={detect}
-            requireCode={requireCode}
-            onRequireCode={(v) => {
-              setRequireCode(v);
-              try {
-                chrome.storage.local.set({ [SETTING_KEY]: !v }).catch(() => undefined);
-              } catch {
-                // storage unavailable: the choice lasts until the popup closes
-              }
-            }}
             collecting={collecting}
             progress={progress}
-            onTransfer={() => startCollect()}
-            onLiveSend={SIGNAL_URL ? () => startCollect(true) : undefined}
+            onSend={() => startCollect()}
             extraDomains={extraDomains}
             setExtraDomains={setExtraDomains}
             onExportState={exportState}
@@ -604,6 +613,7 @@ export default function App() {
             onLeave={finishTransfer}
             onExpired={onExpired}
             note={readyNote}
+            tabs={tabsFor(collected.code == null ? 'plain' : 'code')}
           />
         )}
 
@@ -618,6 +628,7 @@ export default function App() {
               setView(fileUsable ? 'ready' : homeView());
             }}
             onDone={finishTransfer}
+            tabs={liveSend.done ? undefined : tabsFor('live')}
           />
         )}
 
@@ -646,13 +657,9 @@ export default function App() {
 
         {view === 'origin-mismatch' && mismatch && (
           <div className="gap fade-in">
-            <div className="big-check warn">!</div>
-            <div className="center">
-              <div className="section-title">Origin check</div>
-            </div>
+            <div className="headline">This login is for {hostOf(mismatch.packageOrigin)}</div>
             <div className="callout warn">
-              This package is for <b>{hostOf(mismatch.packageOrigin)}</b>, not{' '}
-              <b>{hostOf(mismatch.destOrigin)}</b>. It only restores into {hostOf(mismatch.packageOrigin)}.
+              You're on <b>{hostOf(mismatch.destOrigin)}</b>. It only restores into {hostOf(mismatch.packageOrigin)}.
             </div>
             <Button testid="mismatch-continue" onClick={() => runRestore({ confirmOriginMismatch: true })}>
               Continue to {hostOf(mismatch.packageOrigin)}
@@ -681,7 +688,6 @@ export default function App() {
 
         {view === 'error' && (
           <div className="gap fade-in">
-            <div className="big-check warn">✗</div>
             <div className="callout danger" data-testid="error-message">
               {errorMsg}
             </div>
@@ -698,11 +704,10 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        <span className="lock">{view === 'live-send' || liveStage ? '🔒 End-to-end encrypted' : '🔒 Local only'}</span>
+        <span>v{chrome.runtime.getManifest().version}</span>
         <a className="footer-link" href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer" data-testid="feedback-link">
           Rate or report a problem
         </a>
-        <span className="lock">v{chrome.runtime.getManifest().version}</span>
       </footer>
     </div>
   );
@@ -731,12 +736,9 @@ function Loading({ label }: { label?: string }) {
 
 function Home({
   detect,
-  requireCode,
-  onRequireCode,
   collecting,
   progress,
-  onTransfer,
-  onLiveSend,
+  onSend,
   extraDomains,
   setExtraDomains,
   onExportState,
@@ -745,13 +747,9 @@ function Home({
   onReceive,
 }: {
   detect: DetectInfo;
-  requireCode: boolean;
-  onRequireCode: (v: boolean) => void;
   collecting: boolean;
   progress: ProgressMap;
-  onTransfer: () => void;
-  /** Set when a signalling server is configured. */
-  onLiveSend?: () => void;
+  onSend: () => void;
   extraDomains: string;
   setExtraDomains: (v: string) => void;
   onExportState: () => void;
@@ -763,51 +761,35 @@ function Home({
   const blocked = !detect.supported || collecting || extra.invalid.length > 0;
   return (
     <div className="gap fade-in">
-      <div className="origin-card" data-testid="origin-card">
+      <div data-testid="origin-card">
         {detect.supported ? (
           <>
-            <div className="origin-host" data-testid="origin-host">
+            <div className="headline" data-testid="origin-host">
               {hostOf(detect.origin)}
             </div>
-            <div className="origin-sub">{detect.origin}</div>
-            {detect.hasSession ? (
-              <span className="badge ok" data-testid="session-badge">
-                <span className="dot ok" /> Session detected
-              </span>
-            ) : (
-              <span className="badge none" data-testid="session-badge">
-                <span className="dot none" /> No session data found
-              </span>
-            )}
+            <div className="status" data-testid="session-badge">
+              <span className={`dot ${detect.hasSession ? 'ok' : 'none'}`} />
+              {detect.hasSession ? 'Login found' : 'No login found here'}
+            </div>
           </>
         ) : (
           <>
-            <div className="origin-host">Not available here</div>
-            <div className="origin-sub">{detect.reason}</div>
+            <div className="headline">Can't work on this page</div>
+            <div className="hint">{detect.reason}</div>
           </>
         )}
       </div>
 
-      {detect.supported && (
-        <div className="details-grid" data-testid="detect-counts">
-          {ALL_COMPONENTS.map((c) => (
-            <Frag key={c} k={COMPONENT_LABEL[c]} v={String(detect.counts[c])} muted={detect.counts[c] === 0} />
-          ))}
-        </div>
-      )}
-
-      <div className="spacer" />
-
-      <Button testid="transfer-session-button" onClick={onTransfer} disabled={blocked}>
+      <Button testid="transfer-session-button" onClick={onSend} disabled={blocked}>
         {collecting ? (
           <>
-            <span className="spinner" /> Collecting session…
+            <span className="spinner" /> Packing the login…
           </>
         ) : (
-          'Transfer Session'
+          'Send this login'
         )}
       </Button>
-      {collecting ? (
+      {collecting && (
         <div className="rows" aria-live="polite" data-testid="collect-progress">
           {ALL_COMPONENTS.map((c) => (
             <ComponentRow
@@ -818,67 +800,63 @@ function Home({
             />
           ))}
         </div>
-      ) : (
-        <div className="hint" data-testid="transfer-hint">
-          {requireCode
-            ? 'Makes an encrypted file and a code. You need both.'
-            : 'Not encrypted: anyone who sees the package can use the login.'}
-        </div>
       )}
-      <label className="check-row" data-testid="skip-code-toggle">
-        <input
-          type="checkbox"
-          checked={!requireCode}
-          disabled={collecting}
-          onChange={(e) => onRequireCode(!e.target.checked)}
-          data-testid="skip-code-checkbox"
-        />
-        Skip the code (same computer only)
-      </label>
       <Button testid="receive-session-button" variant="ghost" onClick={onReceive} disabled={collecting}>
-        Receive Session
+        Receive a login
       </Button>
-      <details className="more" data-testid="more-options">
-        <summary>More options</summary>
-        <div className="gap-sm">
-          {onLiveSend && (
-            <>
-              <Button testid="live-send-button" variant="ghost" onClick={onLiveSend} disabled={blocked}>
-                Send to another computer (beta)
-              </Button>
-              <div className="hint">
-                Encrypted end to end. A small server only pairs the two browsers.
+
+      {detect.supported && !collecting && <Counts counts={detect.counts} testid="detect-counts" />}
+
+      {detect.supported && (
+        <details className="more" data-testid="more-options">
+          <summary>⋯ More</summary>
+          <div className="gap-sm">
+            <label className="hint" htmlFor="extra-domains">
+              Extra cookie hosts, for sign-in pages (up to 5)
+            </label>
+            <input
+              id="extra-domains"
+              className="input"
+              data-testid="extra-domains-input"
+              value={extraDomains}
+              placeholder="accounts.example.com"
+              onChange={(e) => setExtraDomains(e.target.value)}
+            />
+            {extra.invalid.length > 0 && (
+              <div className="callout danger" data-testid="extra-domains-error">
+                Not a plain host name: {extra.invalid.join(', ')}
               </div>
-            </>
-          )}
-          <label className="hint" htmlFor="extra-domains">
-            Extra cookie sites, such as a sign-in page (up to 5)
-          </label>
-          <input
-            id="extra-domains"
-            className="input"
-            data-testid="extra-domains-input"
-            value={extraDomains}
-            placeholder="accounts.example.com, login.example.org"
-            onChange={(e) => setExtraDomains(e.target.value)}
-          />
-          {extra.invalid.length > 0 && (
-            <div className="callout danger" data-testid="extra-domains-error">
-              Not a plain host name: {extra.invalid.join(', ')}
-            </div>
-          )}
-          <Button testid="export-state-button" variant="ghost" onClick={onExportState} disabled={blocked || exporting}>
-            Export for Playwright (.json)
-          </Button>
-          <div className="hint">Cookies and localStorage, for tests.</div>
-          {exportNote && (
-            <div className="callout info" data-testid="export-note">
-              {exportNote}
-            </div>
-          )}
-        </div>
-      </details>
+            )}
+            <Button testid="export-state-button" variant="ghost" onClick={onExportState} disabled={blocked || exporting}>
+              Export for Playwright (.json)
+            </Button>
+            <div className="hint">The file holds live logins, unencrypted.</div>
+            {exportNote && (
+              <div className="callout info" data-testid="export-note">
+                {exportNote}
+              </div>
+            )}
+          </div>
+        </details>
+      )}
     </div>
+  );
+}
+
+// One summary line; the per-type numbers are behind it.
+function Counts({ counts, testid }: { counts: Record<TransferComponent, number>; testid: string }) {
+  const areas = ALL_COMPONENTS.filter((c) => c !== 'cookies' && counts[c] > 0).length;
+  return (
+    <details className="more">
+      <summary>
+        {counts.cookies} cookies · {areas} storage areas
+      </summary>
+      <div className="details-grid" data-testid={testid}>
+        {ALL_COMPONENTS.map((c) => (
+          <Frag key={c} k={COMPONENT_LABEL[c]} v={String(counts[c])} muted={counts[c] === 0} />
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -925,17 +903,13 @@ function Receive({
   const fileInput = useRef<HTMLInputElement>(null);
   const hasPackage = packageText.trim().length > 20;
   const hasCode = code.trim().length >= 8;
-  const showCode = codeNeeded || hasCode;
   const ready = hasPackage && (!codeNeeded || hasCode);
-  const missing = !hasPackage
-    ? ''
-    : codeNeeded && !hasCode
-      ? 'Enter the transfer code from the sending device.'
-      : '';
+  // A live code is all the receiver needs. A failed connection remounts this screen with the file fields.
+  const viaLive = !!onLiveReceive && !!parseLiveCode(liveCode);
+  const large = packageText.length > LARGE_PACKAGE_CHARS;
 
-  // Route pasted content to the right field: people often paste the code into the
-  // package box, or the package into the code box.
-  // A live code also fills the transfer code (its secret half), so the file fallback works with it.
+  // Route pasted content to the right place: people paste a live code, a transfer code or a package
+  // into the same box. A live code also fills the transfer code (its secret half), for the file fallback.
   const takeLiveCode = (v: string) => {
     const parsed = parseLiveCode(v);
     if (!parsed) return false;
@@ -952,111 +926,106 @@ function Receive({
     if (v.trim().startsWith('{')) setPackageText(v.trim());
     else if (!takeLiveCode(v)) setCode(v);
   };
+  const fileLabel = fileName ? `📄 ${fileName}` : 'Choose package file';
 
   return (
     <div className="gap fade-in">
-      <div className="section-title">Receive session</div>
-      <div className="callout info" data-testid="receive-needs">
-        You need {onLiveReceive && <><b>a live code</b>, or </>}<b>the package file</b> (plus its transfer code, if it has one).
-      </div>
+      <div className="headline">Receive a login</div>
 
-      {onLiveReceive && (
-        <details className="more" data-testid="live-receive" open={!!liveCode || !!liveStage}>
-          <summary>Live code from another computer (beta)</summary>
-          <div className="gap-sm">
-            <input
-              className="input live-code"
-              placeholder="abc234-ABCD-…"
-              value={liveCode}
-              onChange={(e) => {
-                setLiveCode(e.target.value);
-                const parsed = parseLiveCode(e.target.value);
-                if (parsed) setCode(parsed.secret);
+      {viaLive ? (
+        <>
+          <div className="status">
+            <span className="dot ok" />
+            Live code. That's all you need.
+          </div>
+          <Button testid="live-connect-button" onClick={() => onLiveReceive!(liveCode)} disabled={!!liveStage}>
+            {liveStage ? (
+              <>
+                <span className="spinner" /> {liveStage}
+              </>
+            ) : (
+              'Connect'
+            )}
+          </Button>
+          {!liveStage && (
+            <button
+              className="link-btn"
+              data-testid="live-change-button"
+              onClick={() => {
+                setLiveCode('');
+                setCode('');
               }}
-              data-testid="live-code-input"
-              aria-label="Live code"
+            >
+              Change
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          {large ? (
+            <div className="callout info" data-testid="package-loaded-large">
+              Large package loaded ({(packageText.length / 1024 / 1024).toFixed(0)} MB).
+            </div>
+          ) : (
+            <textarea
+              className="textarea"
+              rows={4}
+              placeholder={onLiveReceive ? 'Paste a live code or a package…' : 'Paste a package…'}
+              aria-label="Package or live code"
+              value={packageText}
+              onChange={(e) => onPackageChange(e.target.value)}
+              data-testid="package-textarea"
             />
-            <Button testid="live-connect-button" onClick={() => onLiveReceive(liveCode)} disabled={!parseLiveCode(liveCode) || !!liveStage}>
-              {liveStage ? (
-                <>
-                  <span className="spinner" /> {liveStage}
-                </>
-              ) : (
-                'Connect'
-              )}
+          )}
+
+          {!codeNeeded &&
+            (onOpenTab ? (
+              <button className="btn ghost" onClick={onOpenTab} data-testid="load-file-label">
+                {fileLabel}
+              </button>
+            ) : (
+              // The input is hidden, so the label takes keyboard focus and opens the picker itself.
+              <label
+                className="btn ghost"
+                style={{ cursor: 'pointer' }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                  e.preventDefault();
+                  fileInput.current?.click();
+                }}
+                data-testid="load-file-label"
+              >
+                {fileLabel}
+                <input ref={fileInput} type="file" accept=".stpkg,.json,application/json" style={{ display: 'none' }} onChange={onFile} data-testid="package-file-input" />
+              </label>
+            ))}
+
+          {(codeNeeded || hasCode) && (
+            <div className="gap-sm">
+              <div className="section-title" data-testid="receive-step-code">
+                Now its code {hasCode && <span className="step-check">✓</span>}
+              </div>
+              <input
+                className="input code-input"
+                placeholder="ABC7-K9P2-WXYZ"
+                aria-label="Transfer code"
+                value={code}
+                onChange={(e) => onCodeChange(e.target.value)}
+                data-testid="code-input"
+              />
+            </div>
+          )}
+
+          {hasPackage && (
+            <Button testid="inspect-button" onClick={onInspect} disabled={!ready}>
+              {codeNeeded ? 'Unlock' : 'Continue'}
             </Button>
-            {parseLiveCode(liveCode) && <div className="hint">That's all you need. No file.</div>}
-          </div>
-        </details>
+          )}
+        </>
       )}
 
-      <div className="section-title" data-testid="receive-step-package">
-        Package {hasPackage && <span className="step-check">✓</span>}
-      </div>
-      {onOpenTab ? (
-        <button className="btn ghost" onClick={onOpenTab} data-testid="load-file-label">
-          {fileName ? `📄 ${fileName}` : '📁 Load package file (.stpkg)'}
-        </button>
-      ) : (
-        // The input is hidden, so the label takes keyboard focus and opens the picker itself.
-        <label
-          className="btn ghost"
-          style={{ cursor: 'pointer' }}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' && e.key !== ' ') return;
-            e.preventDefault();
-            fileInput.current?.click();
-          }}
-          data-testid="load-file-label"
-        >
-          {fileName ? `📄 ${fileName}` : '📁 Load package file (.stpkg)'}
-          <input ref={fileInput} type="file" accept=".stpkg,.json,application/json" style={{ display: 'none' }} onChange={onFile} data-testid="package-file-input" />
-        </label>
-      )}
-
-      {packageText.length > LARGE_PACKAGE_CHARS ? (
-        <div className="callout info" data-testid="package-loaded-large">
-          Large package loaded ({(packageText.length / 1024 / 1024).toFixed(0)} MB). It is not shown here.
-        </div>
-      ) : (
-        <textarea
-          className="textarea"
-          rows={4}
-          placeholder="…or paste the package here"
-          aria-label="Package"
-          value={packageText}
-          onChange={(e) => onPackageChange(e.target.value)}
-          data-testid="package-textarea"
-        />
-      )}
-
-      {showCode && (
-        <div className="gap-sm">
-          <div className="section-title" data-testid="receive-step-code">
-            ② Transfer code {hasCode && <span className="step-check">✓</span>}
-          </div>
-          <input
-            className="input code-input"
-            placeholder="ABC7-K9P2-WXYZ"
-            aria-label="Transfer code"
-            value={code}
-            onChange={(e) => onCodeChange(e.target.value)}
-            data-testid="code-input"
-          />
-        </div>
-      )}
-
-      <div className="spacer" />
-      {missing && (
-        <div className="callout info" data-testid="receive-missing-hint">
-          {missing}
-        </div>
-      )}
-      <Button testid="inspect-button" onClick={onInspect} disabled={!ready}>
-        Continue
-      </Button>
       <Button testid="receive-back-button" variant="ghost" onClick={onBack}>
         Back
       </Button>
@@ -1067,34 +1036,18 @@ function Receive({
 function InspectReady({ summary, onImport, onBack }: { summary: PayloadSummary; onImport: () => void; onBack: () => void }) {
   return (
     <div className="gap fade-in">
-      <div className="origin-card">
-        <div className="section-title">Session available</div>
-        <div className="origin-host" data-testid="inspect-origin">
-          {hostOf(summary.origin)}
-        </div>
-        <div className="origin-sub">
-          Created {timeAgo(summary.createdAt)} · expires in {expiresIn(summary.expiresAt)}
-        </div>
+      <div className="headline">
+        Log in to <span data-testid="inspect-origin">{hostOf(summary.origin)}</span>?
       </div>
-
-      <div className="details-grid" data-testid="inspect-counts">
-        {ALL_COMPONENTS.map((c) => (
-          <Frag key={c} k={COMPONENT_LABEL[c]} v={String(summary.counts[c])} muted={summary.counts[c] === 0} />
-        ))}
+      <div className="hint">
+        Made {timeAgo(summary.createdAt)} · expires in {expiresIn(summary.expiresAt)}
       </div>
-
-      {summary.unsupported.length > 0 && (
-        <div className="callout warn">
-          Not restored: passkeys, hardware credentials, TLS state.
-        </div>
-      )}
-
-      <div className="spacer" />
+      <Counts counts={summary.counts} testid="inspect-counts" />
       <Button testid="import-session-button" onClick={onImport}>
-        Import Session
+        Import
       </Button>
       <Button testid="inspect-back-button" variant="ghost" onClick={onBack}>
-        Back
+        Cancel
       </Button>
     </div>
   );
@@ -1114,15 +1067,14 @@ function Conflict({
   onCancel: () => void;
 }) {
   const opts: { key: ConflictStrategy; title: string; desc: string }[] = [
-    { key: 'cancel', title: 'Cancel', desc: 'Leave the destination untouched (default).' },
-    { key: 'replace', title: 'Replace destination session', desc: 'Clear existing state, then restore.' },
-    { key: 'merge', title: 'Merge supported state', desc: 'Overwrite matching keys, keep the rest.' },
+    { key: 'cancel', title: "Keep what's here", desc: 'Cancel the import.' },
+    { key: 'replace', title: 'Replace', desc: 'Sign out the current login first.' },
+    { key: 'merge', title: 'Merge', desc: 'Add on top. Matching items are overwritten.' },
   ];
   return (
     <div className="gap fade-in">
-      <div className="section-title">A session already exists</div>
-      <div className="callout warn" data-testid="conflict-message">
-        <b>{hostOf(conflict.destOrigin)}</b> already has session data.
+      <div className="headline" data-testid="conflict-message">
+        {hostOf(conflict.destOrigin)} is already logged in here
       </div>
 
       <div className="radio-list" data-testid="conflict-options">
@@ -1137,7 +1089,6 @@ function Conflict({
         ))}
       </div>
 
-      <div className="spacer" />
       <Button testid="conflict-continue-button" onClick={onContinue} disabled={strategy === 'cancel'}>
         Continue
       </Button>
@@ -1152,39 +1103,37 @@ function Restored({ data, onOpen, onDone }: { data: { report: VerificationReport
   const { report } = data;
   return (
     <div className="gap fade-in">
-      <div className="center">
-        <div className={`big-check ${report.passed ? '' : 'warn'}`}>{report.passed ? '✓' : '!'}</div>
-        <div className="section-title">{report.passed ? 'Session restored' : 'Restored with warnings'}</div>
+      <div className="status big">
+        <span className={`dot ${report.passed ? 'ok' : 'warn'}`} />
+        {report.passed ? 'Login imported' : 'Mostly imported'}
       </div>
-
-      <div className="rows" data-testid="verification-report">
-        {report.lines.map((l) => (
-          <div className="row" key={l.component} data-testid={`verify-${l.component}`}>
-            <span className="name">
-              <StatusIcon status={l.ok ? 'success' : l.expected === 0 ? 'unsupported' : 'partial'} />
-              {COMPONENT_LABEL[l.component]}
-            </span>
-            <span className="val">
-              {l.actual} / {l.expected}
-            </span>
-          </div>
-        ))}
-      </div>
-
-      <div className={`callout ${report.passed ? 'ok' : 'warn'}`} data-testid="verification-status">
+      <Button testid="open-website-button" onClick={onOpen}>
+        Open site
+      </Button>
+      <div className="hint" data-testid="verification-status">
         Verification: {report.passed ? 'Passed' : 'Partial'} · {report.reloaded ? 'page reloaded' : 'reload manually'}
       </div>
-
-      {report.passed && <ReviewAsk url={FEEDBACK_URL} />}
-
-      <div className="callout warn">
-        Passkeys and hardware keys can't be moved, so the site may ask you to verify.
+      {/* Open by default when something is missing, so the gap is visible. */}
+      <details className="more" open={!report.passed}>
+        <summary>Details</summary>
+        <div className="rows" data-testid="verification-report">
+          {report.lines.map((l) => (
+            <div className="row" key={l.component} data-testid={`verify-${l.component}`}>
+              <span className="name">
+                <StatusIcon status={l.ok ? 'success' : l.expected === 0 ? 'unsupported' : 'partial'} />
+                {COMPONENT_LABEL[l.component]}
+              </span>
+              <span className="val">
+                {l.actual} / {l.expected}
+              </span>
+            </div>
+          ))}
+        </div>
+      </details>
+      <div className="callout info">
+        {!report.passed && 'You may need to sign in again. '}Passkeys and hardware keys never transfer.
       </div>
-
-      <div className="spacer" />
-      <Button testid="open-website-button" onClick={onOpen}>
-        Open Website
-      </Button>
+      {report.passed && <ReviewAsk url={FEEDBACK_URL} />}
       <Button testid="restored-done-button" variant="ghost" onClick={onDone}>
         Done
       </Button>
@@ -1236,6 +1185,7 @@ function LiveSend({
   onCopy,
   onFallback,
   onDone,
+  tabs,
 }: {
   state: LiveSendState;
   /** False when the export is gone or expired, so there is no file to fall back to. */
@@ -1243,19 +1193,18 @@ function LiveSend({
   onCopy: () => void;
   onFallback: () => void;
   onDone: () => void;
+  tabs?: React.ReactNode;
 }) {
   const fallbackLabel = hasFile ? 'Use the file instead' : 'Cancel and start over';
   return (
     <div className="gap fade-in" data-testid="live-send">
-      <div className="section-title">Send to another computer (beta)</div>
-      <div className="hint">
-        The other computer <b>only needs this code</b>: paste it under Receive Session. Send it privately, because
-        anyone with it can take the login.
-      </div>
+      <div className="headline">Send live (beta)</div>
+      {tabs}
+      <div className="section-title">The other browser only needs this code</div>
       <div className="step-code live-code" data-testid="live-code">
         {state.code}
       </div>
-      <Button testid="live-copy-button" variant="ghost" onClick={onCopy}>
+      <Button testid="live-copy-button" variant={state.done || state.failed ? 'ghost' : 'primary'} onClick={onCopy}>
         {state.copied ? 'Copied ✓' : 'Copy live code'}
       </Button>
       {state.failed ? (
@@ -1269,9 +1218,12 @@ function LiveSend({
           </Button>
         </>
       ) : (
-        <div className="callout info" data-testid="live-status" role="status" aria-live="polite">
+        <div className="status" data-testid="live-status" role="status" aria-live="polite">
           {!state.done && <span className="spinner" />} {state.stage}
         </div>
+      )}
+      {!state.done && !state.failed && (
+        <div className="callout warn">Anyone with this code gets the login. A small server only pairs the two browsers.</div>
       )}
       {state.done ? (
         <Button testid="live-done-button" onClick={onDone}>

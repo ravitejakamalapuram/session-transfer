@@ -70,12 +70,12 @@ function renderReady(saved: Saved, opts: { guard?: boolean; expiresAt?: number; 
 describe('Ready screen states', () => {
   it('nothing saved: both steps shown, numbered, unchecked, with the both-needed hint and a countdown', () => {
     const html = renderReady({ package: false, code: false });
-    assert.ok(html.includes('① Session package'));
-    assert.ok(html.includes('② Transfer code'));
-    assert.ok(html.indexOf('① Session package') < html.indexOf('② Transfer code'));
+    assert.ok(html.includes('① Package'));
+    assert.ok(html.includes('② Code'));
+    assert.ok(html.indexOf('① Package') < html.indexOf('② Code'));
     assert.ok(html.includes('ABC7-K9P2-WXYZ'));
-    assert.match(html, /needs <b>both<\/b> of these/);
-    assert.match(html, /Expires in [45]:\d\d/);
+    assert.ok(html.includes('Give the other browser both'));
+    assert.match(html, /[45]:\d\d left/);
     assert.ok(html.includes('not saved'));
     assert.ok(html.includes('not copied'));
     assert.ok(!html.includes('✓ saved'));
@@ -109,7 +109,7 @@ describe('Ready screen states', () => {
 
   it('shows Expired and disables the actions once the package has expired', () => {
     const html = renderReady({ package: false, code: false }, { expiresAt: Date.now() - 1 });
-    assert.ok(html.includes('Expired. Start a new transfer.'));
+    assert.ok(html.includes('>Expired<'));
     assert.match(html, /disabled="" data-testid="copy-code-button"/);
   });
 });
@@ -119,10 +119,9 @@ describe('Ready screen, default mode (key inside the package, no code)', () => {
 
   it('is one step: Copy and Download file, no code, no both-needed hint', () => {
     const h = html();
-    assert.ok(h.includes('Session ready'));
+    assert.ok(h.includes('Give the other browser one thing'));
     assert.ok(!h.includes('transfer-code'));
-    assert.ok(!h.includes('Transfer code'));
-    assert.ok(!h.includes('of these'));
+    assert.ok(!h.includes('② Code'));
     const buttons = [...h.matchAll(/data-testid="([^"]+-button)"/g)].map((m) => m[1]).sort();
     assert.deepEqual(buttons, ['copy-package-button', 'download-package-button', 'transfer-done-button']);
   });
@@ -131,17 +130,17 @@ describe('Ready screen, default mode (key inside the package, no code)', () => {
     const h = html();
     assert.match(h, /data-testid="embedded-warning"/);
     assert.match(h, /Anyone with this can use your login until \d\d?:\d\d/);
-    assert.ok(h.includes('Delete the file after importing.'));
+    assert.ok(h.includes('Delete the file') && h.includes('after importing.'));
   });
 
   it('Done says it clears the clipboard only after something was copied', () => {
-    assert.ok(html().includes('>Done<'));
-    assert.ok(html({ package: true, code: false, copied: true }).includes('Done (clears clipboard)'));
+    assert.ok(!html().includes('clears your clipboard'));
+    assert.ok(html({ package: true, code: false, copied: true }).includes('Done clears your clipboard.'));
   });
 
   it('code mode still shows the two-step screen', () => {
     const h = renderReady({ package: false, code: false });
-    assert.ok(h.includes('② Transfer code'));
+    assert.ok(h.includes('② Code'));
     assert.ok(!h.includes('embedded-warning'));
   });
 });
@@ -220,7 +219,7 @@ describe('collection warning', () => {
       <Ready collected={c} saved={{ package: false, code: false }} guard={false} showDetails={false} setShowDetails={noop} copied={null}
         onCopyCode={noop} onCopyPackage={noop} onDownload={noop} onDone={noop} onGoBack={noop} onLeave={noop} onExpired={noop} />,
     );
-    assert.ok(html.includes('big-check warn'));
+    assert.ok(html.includes('data-testid="collect-warning"'));
     assert.ok(html.includes("Couldn&#x27;t read Cookies."));
     assert.ok(!renderReady({ package: false, code: false }).includes('collect-warning'));
   });

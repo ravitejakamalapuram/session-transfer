@@ -45,8 +45,8 @@ package, and restores it in the other browser in a few clicks.
 ## How to use
 
 1. **Install** from the [Chrome Web Store](https://chromewebstore.google.com/detail/fnfmlchbfofjdfeibgdkcibfjjlfcefc) in both browsers.
-2. **Send:** open the logged-in site, click the extension and press **Transfer Session**. Copy the package or save it as a file, and note the transfer code.
-3. **Receive:** in the other browser, press **Receive Session**, paste or load the package and enter the code.
+2. **Send:** open the logged-in site, click the extension and press **Send this login**. Copy the package or save it as a file, and note the transfer code.
+3. **Receive:** in the other browser, press **Receive a login**, paste or load the package and enter the code.
 4. **Done:** the page reloads signed in, and the popup shows what was restored. If the destination already has a session, you choose Replace, Merge or Cancel.
 
 Send the transfer code on a different channel from the package (for example, package by file, code by chat).
@@ -56,7 +56,7 @@ Send the transfer code on a different channel from the package (for example, pac
   <img src="extension/store-assets/screenshot-restored.png" alt="Restored screen" width="45%">
 </p>
 
-## Extras (popup → More options)
+## Extras (popup → More)
 
 - **Export for Playwright (.json).** Saves the site's cookies and localStorage as a Playwright
   `storageState` file, so a test starts already logged in:
@@ -64,7 +64,7 @@ Send the transfer code on a different channel from the package (for example, pac
   partitioned cookies are not part of that format. The file is plain text and holds live logins.
 - **Cookies from other sites.** If the site signs you in through another host (such as
   `accounts.example.com`), type its host name (up to 5) and its cookies are added. Nothing is added unless you type it.
-- **Skip the code (same computer only).** Makes a plain, unencrypted package. Anyone who sees it can use
+- **Plain file (same computer).** Makes a plain, unencrypted package. Anyone who sees it can use
   the login, so treat it like a password.
 - **Send to another computer (coming soon).** A direct browser-to-browser transfer over WebRTC, still
   encrypted with the transfer code. It is built but not switched on yet.

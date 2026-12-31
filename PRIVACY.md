@@ -25,7 +25,7 @@ user-selected website between browser environments.
   saved by the user as a file or copied as text. By default it is encrypted
   with AES-256-GCM, with a key derived with PBKDF2-SHA256 from a transfer code
   (new for each export) that is not in the package. If the user turns on
-  "Skip the code (same computer only)", the package is **not encrypted**:
+  "Plain file (same computer)", the package is **not encrypted**:
   anyone with the text or file can restore the session, so treat it like a
   password. "Export for Playwright" always saves a plain, unencrypted .json
   file that holds live logins; protect it like a password too. The
@@ -40,7 +40,7 @@ user-selected website between browser environments.
 
 ## Live transfer (beta)
 
-"Send to another computer (beta)", under More options, runs only when the user
+"Live code" (beta), a tab on the send screen, runs only when the user
 starts it. It connects the two browsers with WebRTC, paired through a small
 signalling server the developer runs on Cloudflare Workers.
 
@@ -71,7 +71,7 @@ signalling server the developer runs on Cloudflare Workers.
 - `cookies` — read and restore cookies for the selected site.
 - `scripting` — run a one-time, user-initiated collect/restore function in the
   selected tab for localStorage, sessionStorage, IndexedDB and Cache Storage.
-- `storage` — hold the on-device "Skip the code" setting and
+- `storage` — hold the on-device "Plain file" setting and
   the short-lived "ready" result while the popup is closed.
 - Host access (all `http://` and `https://` sites) — declared so sessions can
   be transferred for any site the user is logged into. Data is read only on

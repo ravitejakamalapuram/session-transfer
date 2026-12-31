@@ -13,7 +13,7 @@ const READY = (p: Page) => p.getByTestId('transfer-done-button');
 const ERROR = (p: Page) => p.getByTestId('error-message');
 
 async function send(p: Page) {
-  await p.getByRole('button', { name: /Transfer Session/ }).click();
+  await p.getByRole('button', { name: /Send this login/ }).click();
 }
 
 test('founder-sized session (small) reaches Ready', async ({ h }, info) => {
@@ -51,7 +51,7 @@ test('progress shows on the same screen as the button (no separate Collecting sc
   const { popup } = await h.openPopup('ls=31&ss=26&idb=250&idbkb=40&cache=10&cachekb=10');
   await send(popup);
   await expect(popup.getByTestId('transfer-session-button')).toBeDisabled();
-  await expect(popup.getByTestId('transfer-session-button')).toContainText('Collecting session');
+  await expect(popup.getByTestId('transfer-session-button')).toContainText('Packing the login');
   await expect(popup.getByTestId('collect-progress')).toBeVisible();
   await expect(popup.getByTestId('origin-card')).toBeVisible(); // still the Home screen
   await expect(READY(popup)).toBeVisible({ timeout: 60_000 });

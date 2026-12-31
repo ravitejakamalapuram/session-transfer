@@ -9,7 +9,7 @@ device to another with a near one-click experience.
 - **Manifest V3**, TypeScript (strict), React popup, Vite build.
 - **Encrypted by default.** The package is encrypted with AES-256-GCM, with a
   key derived from a transfer code you send on a second channel
-  (PBKDF2-SHA256, 600,000 iterations). The setting **Skip the code (same
+  (PBKDF2-SHA256, 600,000 iterations). The setting **Plain file (same
   computer only)** makes a plain package instead: anyone who sees it can use
   the login, so treat it like a password.
 - **Local by default** — no account, no telemetry, and no server unless you use
@@ -19,14 +19,14 @@ device to another with a near one-click experience.
 
 ## How it works
 
-**Source browser** → open the site → click the extension → **Transfer Session**.
+**Source browser** → open the site → click the extension → **Send this login**.
 The extension collects state, serializes it (structured-clone-aware), and
 gives you one package to **copy** or **download** (a `.stpkg` file). By default
 the package is encrypted and you also get a **transfer code** (new for each export) to send
-on a different channel. With the *Skip the code* setting on there is no encryption and no code: anyone with the text can restore it until it expires after 5 minutes.
+on a different channel. In *Plain file* mode there is no encryption and no code: anyone with the text can restore it until it expires after 5 minutes.
 
-**Destination browser** → click the extension → **Receive Session** → paste the package or
-load the file → **Import Session** (enter the code only if the package asks for it). State is validated, restored into the site's own
+**Destination browser** → click the extension → **Receive a login** → paste the package or
+load the file → **Import** (enter the code only if the package asks for it). State is validated, restored into the site's own
 origin, the tab reloads, and a verification report is shown.
 
 See [`docs/browser-state-capabilities.md`](docs/browser-state-capabilities.md) and
@@ -79,7 +79,7 @@ npm run build  # type-check + production build -> dist/
 npm run zip    # build + package -> session-transfer-vX.Y.Z.zip
 ```
 
-## Extras (popup → More options)
+## Extras (popup → More)
 
 - **Export for Playwright (.json)** saves the active site's cookies and localStorage as a Playwright `storageState`
   file (`browser.newContext({ storageState })`). sessionStorage and IndexedDB are not part of that format and
@@ -109,9 +109,9 @@ pull request and again before packaging in a release.
 ## Try it end-to-end
 
 1. Log into any site in Chrome **Profile A**.
-2. Click the extension → **Transfer Session** → **Copy** the text or **Download file**. Also note the transfer code and send it on another channel (unless *Skip the code* is on.)
+2. Click the extension → **Send this login** → **Copy** the text or **Download file**. Also note the transfer code and send it on another channel (unless you chose *Plain file*.)
 3. Switch to **Profile B** (same or different machine) with the extension installed.
-4. Click the extension → **Receive Session** → paste the package or load the file (+ enter the code if asked) → **Import Session**.
+4. Click the extension → **Receive a login** → paste the package or load the file (+ enter the code if asked) → **Import**.
 5. The site tab opens/reloads authenticated. A verification report confirms the counts.
 
 ## Roadmap
@@ -122,6 +122,6 @@ See [`docs/plans/2026-10-17-roadmap.md`](../docs/plans/2026-10-17-roadmap.md).
 
 This handles data equivalent to passwords. Read the
 [threat model](docs/threat-model.md). Never send the transfer code over the same
-channel as the package. With *Skip the code* on, anyone who has the copied text or
+channel as the package. In *Plain file* mode, anyone who has the copied text or
 file can restore your session, so do not share it and delete the file after you
 import it.

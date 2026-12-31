@@ -37,11 +37,11 @@ means an Edge-specific manifest (a build flavor), which this repo does not have 
 **Permission justification** (Partner Center lists the manifest permissions: `cookies`, `offscreen`,
 `scripting`, `storage`, and the `http://*/*` and `https://*/*` host access)
 
-- **cookies**: Reading and restoring cookies (including HttpOnly/Secure) is the core mechanism for transferring authenticated sessions. Cookies are accessed only for the selected origin and for up to 5 host names the user adds under More options.
-- **offscreen**: Used only for the "Send to another computer" live transfer. Chrome extensions cannot hold a WebRTC connection in the service worker, so when the user starts a live send or receive from the popup, the extension opens a hidden offscreen document (reason WEB_RTC) that holds the peer-to-peer connection until the transfer finishes or is cancelled. It is never created on page load or automatically; once the user starts a transfer it can stay open after the popup closes, until that transfer finishes, times out or is cancelled. No page content is read through it and no code is loaded remotely.
+- **cookies**: Reading and restoring cookies (including HttpOnly/Secure) is the core mechanism for transferring authenticated sessions. Cookies are accessed only for the selected origin and for up to 5 host names the user adds under More.
+- **offscreen**: Used only for the "Live code" live transfer. Chrome extensions cannot hold a WebRTC connection in the service worker, so when the user starts a live send or receive from the popup, the extension opens a hidden offscreen document (reason WEB_RTC) that holds the peer-to-peer connection until the transfer finishes or is cancelled. It is never created on page load or automatically; once the user starts a transfer it can stay open after the popup closes, until that transfer finishes, times out or is cancelled. No page content is read through it and no code is loaded remotely.
 - **scripting**: Used to run an on-demand, user-initiated collect/restore function in the active tab to read/write that origin's localStorage, sessionStorage, IndexedDB and Cache Storage. No code runs automatically on page load.
 - **storage**: Keeps the on-device setting and a short-lived ready result while the popup is closed. Never synced, never transmitted.
-- **Host permissions (http/https)**: The product's purpose is transferring sessions for any website the user is logged into, so a fixed host list is impossible. Access is on-demand (user clicks the toolbar action), page scripting is limited to the selected origin, cookie reads also cover up to 5 host names the user adds under More options, and restore targets the package's own origin: encrypted packages bind that origin as AEAD authenticated data, while plain ("Skip the code") packages have no tamper detection and rely on an extension-side origin check.
+- **Host permissions (http/https)**: The product's purpose is transferring sessions for any website the user is logged into, so a fixed host list is impossible. Access is on-demand (user clicks the toolbar action), page scripting is limited to the selected origin, cookie reads also cover up to 5 host names the user adds under More, and restore targets the package's own origin: encrypted packages bind that origin as AEAD authenticated data, while plain ("Plain file") packages have no tamper detection and rely on an extension-side origin check.
 
 **Are you using remote code?** No, I am not using remote code. (All scripts are bundled into the
 package at build time. The only servers it contacts are used by the optional live transfer: the
@@ -49,7 +49,7 @@ signalling server, which receives connection details, and Cloudflare's public ST
 (stun.cloudflare.com), which sees the browser's IP address. Neither sends code.)
 
 **Data usage**: tick **Authentication information** (cookies and site storage are read for the
-site the user selects, only when they click Transfer or Send to another computer. They are stored
+site the user selects, only when they click Send this login or choose Live code. They are stored
 only in the package the user downloads, or sent encrypted straight to the other browser by the live
 transfer without a download, and the short-lived ready result stays in session storage while the
 popup is closed). The optional live transfer sends IP addresses, user agents and connection details (SDP)
@@ -74,19 +74,19 @@ Start your tests already logged in: Session Transfer copies a logged-in website 
 No account, no analytics. Copy and file transfer make no network requests. The optional live transfer pairs the two browsers through a signalling server that sees their IP addresses, user agents and connection details (SDP), never the session or the code. Privacy policy: https://ravitejakamalapuram.github.io/session-transfer.html
 
 FOR QA AND TESTERS
-• "Export for Playwright" (under More options) saves the current site's cookies, plus cookies from any extra sign-in sites you list under More options (except partitioned CHIPS cookies), and the current site's localStorage as a plain (unencrypted) Playwright storageState .json file, so automated tests can start already logged in. sessionStorage and IndexedDB are not included, and the file holds live logins.
+• "Export for Playwright" (under More) saves the current site's cookies, plus cookies from any extra sign-in sites you list under More (except partitioned CHIPS cookies), and the current site's localStorage as a plain (unencrypted) Playwright storageState .json file, so automated tests can start already logged in. sessionStorage and IndexedDB are not included, and the file holds live logins.
 • Reproduce logged-in states on another test profile or computer.
-• Signing in through another site? Add its host name (up to 5) under More options and its cookies are added to the package.
+• Signing in through another site? Add its host name (up to 5) under More and its cookies are added to the package.
 
 HOW IT WORKS
-1. In the source browser, open the site, click the extension and press "Transfer Session".
+1. In the source browser, open the site, click the extension and press "Send this login".
 2. The extension packs the site's cookies (including HttpOnly), localStorage, sessionStorage, IndexedDB and Cache Storage into one package that you copy or download, encrypted with a transfer code by default.
-3. In the destination browser, press "Receive Session", paste or load the package and enter the transfer code if it asks for one. The session is restored, the page reloads, and the popup shows a verification report of what was written.
+3. In the destination browser, press "Receive a login", paste or load the package and enter the transfer code if it asks for one. The session is restored, the page reloads, and the popup shows a verification report of what was written.
 
 PRIVACY AND LIMITS
-• Encrypted by default with AES-256-GCM, using a key derived from a transfer code you send on another channel (PBKDF2-SHA256, 600,000 iterations). "Skip the code (same computer only)" makes a plain package instead; treat that like a password.
+• Encrypted by default with AES-256-GCM, using a key derived from a transfer code you send on another channel (PBKDF2-SHA256, 600,000 iterations). "Plain file (same computer)" makes a plain package instead; treat that like a password.
 • Packages expire 5 minutes after export (the extension allows up to 1 extra minute for clock differences between computers).
-• Encrypted packages restore only into the website origin they were exported from (the origin is bound as AEAD authenticated data). A "Skip the code" package has no tamper detection; the extension still checks its origin before restoring.
+• Encrypted packages restore only into the website origin they were exported from (the origin is bound as AEAD authenticated data). A "Plain file" package has no tamper detection; the extension still checks its origin before restoring.
 • If the destination already has a session, you choose Replace, Merge or Cancel; nothing is overwritten silently.
 • Passkeys/WebAuthn, hardware-backed credentials and TLS-bound state cannot be transferred, and the popup says so. Some sites tie a session to a device and may still ask you to sign in.
 
@@ -132,8 +132,8 @@ Paste into **Notes for certification** on the submit page:
 
 > Session Transfer moves one website's session (cookies, localStorage, sessionStorage, IndexedDB, Cache Storage) between browser profiles, and can export a Playwright storageState file for test automation. Copy and file transfer make no network requests; the optional live transfer only exchanges connection details through a signalling server. It needs no account or test credentials of ours.
 >
-> To test: (1) In Edge profile A, sign in to any site (for example github.com) and open it in the active tab. (2) Click the toolbar icon, leave "Skip the code" unchecked, press "Transfer Session", then download the package and note the transfer code shown. (3) In Edge profile B (or another computer) with the extension installed, open the same site, click the icon, press "Receive Session", load the package, enter the code and press "Import Session". The page reloads signed in and the popup shows a verification report. Packages expire 5 minutes after export, so do step 3 within 5 minutes.
+> To test: (1) In Edge profile A, sign in to any site (for example github.com) and open it in the active tab. (2) Click the toolbar icon, press "Send this login", then download the package and note the transfer code shown. (3) In Edge profile B (or another computer) with the extension installed, open the same site, click the icon, press "Receive a login", load the package, enter the code and press "Import". The page reloads signed in and the popup shows a verification report. Packages expire 5 minutes after export, so do step 3 within 5 minutes.
 >
-> Playwright export: under "More options", press "Export for Playwright"; a storageState .json file is downloaded.
+> Playwright export: under "More", press "Export for Playwright"; a storageState .json file is downloaded.
 >
 > Permissions: cookies and host access are needed to read and restore the session of whichever site the user picks; scripting runs the collect/restore function only when the user presses a button; storage holds one setting and a short-lived result. Passkeys and device-bound sessions cannot be moved, by design.

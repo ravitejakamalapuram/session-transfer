@@ -4,10 +4,10 @@ Session data is treated as equivalent to passwords/access tokens.
 
 | # | Threat | Mitigation |
 |---|--------|-----------|
-| 1 | Malicious extension reading a transfer | **Plain mode ("Skip the code" ON): the package is plain, so anything that reads the package text can use the session.** Encrypted mode (default): the package is AES-256-GCM encrypted and the transfer code never touches disk in plaintext; it is shown in the popup. |
-| 2 | Interception of a transfer | **Encrypted mode (default):** the code alone is useless without the package, and the package alone is useless without the code (two-channel). **Plain mode ("Skip the code" ON, not encrypted):** the package alone is enough. It also has no tamper detection. Anyone who gets the copied text or file (clipboard history, chat, shared screen, Downloads folder, synced folder) can take over the logged-in session. The user is warned on the Ready screen. |
+| 1 | Malicious extension reading a transfer | **Plain mode ("Plain file" ON): the package is plain, so anything that reads the package text can use the session.** Encrypted mode (default): the package is AES-256-GCM encrypted and the transfer code never touches disk in plaintext; it is shown in the popup. |
+| 2 | Interception of a transfer | **Encrypted mode (default):** the code alone is useless without the package, and the package alone is useless without the code (two-channel). **Plain mode ("Plain file" ON, not encrypted):** the package alone is enough. It also has no tamper detection. Anyone who gets the copied text or file (clipboard history, chat, shared screen, Downloads folder, synced folder) can take over the logged-in session. The user is warned on the Ready screen. |
 | 3 | Malicious webpage triggering a transfer | No page-facing API. All operations are initiated only from the extension popup by the user; content scripts are never auto-injected. |
-| 4 | Accidental transfer to the wrong origin | In an encrypted package the origin is bound as AES-GCM AAD, so a tampered header fails decryption; a "Skip the code" package is not authenticated (see below). Restore always targets the package's own origin, and the popup shows an explicit origin-mismatch confirmation. |
+| 4 | Accidental transfer to the wrong origin | In an encrypted package the origin is bound as AES-GCM AAD, so a tampered header fails decryption; a "Plain file" package is not authenticated (see below). Restore always targets the package's own origin, and the popup shows an explicit origin-mismatch confirmation. |
 | 5 | Session package left on disk | Packages are created in-memory; the user chooses to download/copy. The extension keeps no backups; backups left by v1.2.x are deleted on update. |
 | 6 | Clipboard leakage | Copy is opt-in. In plain mode the clipboard holds the plain session; in encrypted mode it holds ciphertext and the code is a separate copy. **Done** overwrites the clipboard with empty text if the user copied (the extension cannot read the clipboard to check it still holds the package). OS clipboard history (e.g. Windows Win+V, clipboard managers) can keep copies the extension cannot remove, and a clipboard left alone after the popup closes is not cleared. |
 | 7 | Screenshots containing secrets | The popup never renders cookie/token/storage values; only counts and non-sensitive metadata are shown. |
@@ -18,7 +18,7 @@ Session data is treated as equivalent to passwords/access tokens.
 
 ```
 default (keyMode 'code'):      transfer code (new per export) ──PBKDF2-SHA256(600k, random salt)──▶ AES-256-GCM key
-skip    (keyMode 'none'):      "Skip the code": no encryption (payload JSON, base64)  [v1.2.x 'embedded' packages are still readable]
+skip    (keyMode 'none'):      "Plain file": no encryption (payload JSON, base64)  [v1.2.x 'embedded' packages are still readable]
 payload (JSON) ──AES-256-GCM(iv, AAD = canonical JSON of the header)──▶ ciphertext
 header = { format, version: 2, keyMode, origin, createdAt, expiresAt, transferId }
 package = header + { alg, iv, ciphertext } + { key } (embedded) or { kdf, iterations, salt } (code)
@@ -26,7 +26,7 @@ package = header + { alg, iv, ciphertext } + { key } (embedded) or { kdf, iterat
 
 - Only Web Crypto primitives; no custom cryptography.
 - Fresh key per export in both modes, never stored by the extension (apart from the Ready result in `chrome.storage.session`, #9).
-- In an encrypted package the header (origin, expiry, key mode) is bound via AAD, so changing it breaks decryption. A "Skip the code" package (keyMode 'none') is not authenticated: someone who holds it can change its origin and expiry, so for those packages the origin and expiry checks are extension checks, not security guarantees.
+- In an encrypted package the header (origin, expiry, key mode) is bound via AAD, so changing it breaks decryption. A "Plain file" package (keyMode 'none') is not authenticated: someone who holds it can change its origin and expiry, so for those packages the origin and expiry checks are extension checks, not security guarantees.
 - Version 1 packages (code only, AAD = origin) are still read. A version 1 receiver (older extension) cannot read a version 2 default-mode package: update the extension in both browsers.
 
 ## Secret handling

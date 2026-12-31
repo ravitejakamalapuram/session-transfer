@@ -10,8 +10,8 @@ review, typically 1–3 days for a new extension with host permissions).
 Reviewers will install and run the extension, so do this first:
 
 1. Build the zip with `cd extension && npm run zip` (it writes `session-transfer-v<version>.zip`, named from `extension/package.json`), unzip it → `chrome://extensions` → Developer mode → **Load unpacked**.
-2. Log into any site (e.g. GitHub) in the tab → click extension → leave **Skip the code** unchecked → **Transfer Session** → download the package and note the transfer code.
-3. Open a second Chrome profile with the extension → **Receive Session** → load the package + code → **Import Session** → confirm you're logged in and the verification report passes.
+2. Log into any site (e.g. GitHub) in the tab → click extension → leave **Plain file** unchecked → **Send this login** → download the package and note the transfer code.
+3. Open a second Chrome profile with the extension → **Receive a login** → load the package + code → **Import** → confirm you're logged in and the verification report passes.
 
 ---
 
@@ -39,20 +39,20 @@ Reviewers will install and run the extension, so do this first:
 > No servers unless you use the live transfer beta, no account, no analytics. Copy and file transfer make no network requests. Live transfer pairs the two browsers through a signalling server that sees your IP address, browser user agent and connection details (SDP), never the session or the code. Privacy policy: https://ravitejakamalapuram.github.io/session-transfer.html
 >
 > HOW IT WORKS
-> 1. In the source browser, open the site, click the extension and press "Transfer Session".
+> 1. In the source browser, open the site, click the extension and press "Send this login".
 > 2. The extension packs the site's cookies (including HttpOnly), localStorage, sessionStorage, IndexedDB and Cache Storage into one package that you copy or download, encrypted with a transfer code by default.
-> 3. In the destination browser, press "Receive Session" paste or load the package and enter the transfer code if it asks for one. The session is restored, the page reloads, and the popup shows a verification report of what was written.
+> 3. In the destination browser, press "Receive a login" paste or load the package and enter the transfer code if it asks for one. The session is restored, the page reloads, and the popup shows a verification report of what was written.
 >
 > PRIVACY AND LIMITS
-> • Encrypted by default with AES-256-GCM, using a key derived from a transfer code you send on another channel (PBKDF2-SHA256, 600,000 iterations). "Skip the code (same computer only)" makes a plain package instead; treat that like a password.
+> • Encrypted by default with AES-256-GCM, using a key derived from a transfer code you send on another channel (PBKDF2-SHA256, 600,000 iterations). "Plain file (same computer)" makes a plain package instead; treat that like a password.
 > • Packages expire 5 minutes after export (the extension allows up to 1 extra minute for clock differences between computers).
-> • Encrypted packages restore only into the website origin they were exported from (the origin is bound as AEAD authenticated data). A "Skip the code" package has no tamper detection; the extension still checks its origin before restoring.
+> • Encrypted packages restore only into the website origin they were exported from (the origin is bound as AEAD authenticated data). A "Plain file" package has no tamper detection; the extension still checks its origin before restoring.
 > • If the destination already has a session, you choose Replace, Merge or Cancel; nothing is overwritten silently.
 > • Passkeys/WebAuthn, hardware-backed credentials and TLS-bound state cannot be transferred, and the popup says so. Some sites tie a session to a device and may still ask you to sign in.
 >
 > FOR DEVELOPERS AND QA
-> • "Export for Playwright" (under More options) saves the current site's cookies, plus cookies from any extra sign-in sites you list under More options (except partitioned CHIPS cookies), and the current site's localStorage as a plain (unencrypted) Playwright storageState .json file, so automated tests can start already logged in. sessionStorage and IndexedDB are not included, and the file holds live logins.
-> • Signing in through another site? Add its host name (up to 5) under More options and its cookies are added to the package.
+> • "Export for Playwright" (under More) saves the current site's cookies, plus cookies from any extra sign-in sites you list under More (except partitioned CHIPS cookies), and the current site's localStorage as a plain (unencrypted) Playwright storageState .json file, so automated tests can start already logged in. sessionStorage and IndexedDB are not included, and the file holds live logins.
+> • Signing in through another site? Add its host name (up to 5) under More and its cookies are added to the package.
 >
 > IDEAL FOR
 > • Moving a session between Chrome profiles for the same site.
@@ -65,8 +65,8 @@ Reviewers will install and run the extension, so do this first:
 **Language:** English
 
 **Screenshots (1280×800)** — upload in this order, from `extension/store-assets/`:
-1. `screenshot-home.png` — "Open the site. Press Transfer."
-2. `screenshot-transfer.png` — "Copy it. Locked by default." (encrypted by default, "Skip the code" for a plain package, 5-minute limit)
+1. `screenshot-home.png` — "Open the site. Press Send."
+2. `screenshot-transfer.png` — "Copy it. Locked by default." (encrypted by default, "Plain file" for a plain package, 5-minute limit)
 3. `screenshot-receive.png` — "Paste it. Check what moves."
 4. `screenshot-restored.png` — "Restored. Then checked."
 
@@ -87,17 +87,17 @@ The four screenshots are made from the real popup: `cd extension && npm run buil
 > Session Transfer exports and imports the session state of a user-selected website (cookies and origin storage) so the user can continue a logged-in session in another Chrome profile or device. Packages are encrypted with a transfer code by default.
 
 **Permission justifications:**
-- **cookies** — "Reading and restoring cookies (including HttpOnly/Secure) is the core mechanism for transferring authenticated sessions. Cookies are accessed only for the selected origin and for up to 5 host names the user adds under More options."
+- **cookies** — "Reading and restoring cookies (including HttpOnly/Secure) is the core mechanism for transferring authenticated sessions. Cookies are accessed only for the selected origin and for up to 5 host names the user adds under More."
 - **scripting** — "Used to run an on-demand, user-initiated collect/restore function in the active tab to read/write that origin's localStorage, sessionStorage, IndexedDB and Cache Storage. No code runs automatically on page load."
 - **storage** — "Keeps the on-device setting and a short-lived ready result while the popup is closed. Never synced, never transmitted."
-- **host_permissions (http/https)** — "The product's purpose is transferring sessions for any website the user is logged into, so a fixed host list is impossible. Access is on-demand (user clicks the toolbar action), page scripting is limited to the selected origin, cookie reads also cover up to 5 host names the user adds under More options, and restore targets the package's own origin: encrypted packages bind that origin as AEAD authenticated data, while plain ("Skip the code") packages have no tamper detection and rely on an extension-side origin check."
+- **host_permissions (http/https)** — "The product's purpose is transferring sessions for any website the user is logged into, so a fixed host list is impossible. Access is on-demand (user clicks the toolbar action), page scripting is limited to the selected origin, cookie reads also cover up to 5 host names the user adds under More, and restore targets the package's own origin: encrypted packages bind that origin as AEAD authenticated data, while plain ("Plain file") packages have no tamper detection and rely on an extension-side origin check."
 
 **Remote code:** "No — this extension does not use remote code."
 
 **Data usage disclosures:**
 - "Does NOT collect or transmit user data."
 - If any checkbox insists on data handling: all processing is local; "not used or transferred for purposes unrelated to the item's single purpose"; "not sold"; "not used for creditworthiness or lending".
-- If the build includes "Send to another computer (beta)", re-review these answers first: see "Live transfer beta: data disclosure" in `CHROMEWEBSTORE.md`.
+- If the build includes "Live code" (beta), re-review these answers first: see "Live transfer beta: data disclosure" in `CHROMEWEBSTORE.md`.
 - Certify the compliance checkbox and save.
 
 ## STEP 5 — Submit for review
